@@ -12,6 +12,7 @@ _PURPOSE = {
     "quality": "Revisa los duplicados y los rechazos, incluidos los conflictos y caudales inválidos.",
     "change": "Compara los dos últimos días observados dando igual peso a cada serie común.",
 }
+_FOCUS = {"summary": "mean_flow_cms", "quality": "rejected", "change": "change_cms"}
 _SYSTEM = (
     "Revisas telemetría sintética en español. Explica un hallazgo y plantea dos preguntas "
     "distintas para comprobar la calidad de los datos, usando solo las métricas recibidas. "
@@ -22,7 +23,8 @@ _SYSTEM = (
     "unidades. Usa solo letras, espacios, punto, coma y signos de pregunta fuera de "
     "las referencias. Máximo 240 caracteres por frase."
 )
-_REFERENCE = re.compile(r"\{([a-z_]+)\}")
+# Preserve token boundaries so two valid references cannot synthesize a new number.
+_REFERENCE = re.compile(r"(?<![^ ¿])\{([a-z_]+)\}(?=[ ,.?]|$)")
 
 
 def _count(value: int) -> int:
@@ -126,7 +128,10 @@ def _converse(model_id: str, region: str, task: str, facts: dict) -> dict:
     except ImportError:
         raise RuntimeError("Para usar Bedrock instala el extra aws.") from None
 
-    prompt = _PURPOSE[task] + "\n" + json.dumps(facts, sort_keys=True, allow_nan=False)
+    prompt = (
+        f"{_PURPOSE[task]} Incluye {{{_FOCUS[task]}}} en la explicación.\n"
+        + json.dumps(facts, sort_keys=True, allow_nan=False)
+    )
     try:
         runtime = boto3.client(
             "bedrock-runtime", region_name=region,
@@ -145,7 +150,7 @@ def _converse(model_id: str, region: str, task: str, facts: dict) -> dict:
         ) from None
 
 
-def _review(response: dict, facts: dict) -> dict:
+def _review(response: dict, facts: dict, task: str) -> dict:
     """Validate format and metric references. Semantic review still needs a human."""
     evidence = {}
 
@@ -157,7 +162,7 @@ def _review(response: dict, facts: dict) -> dict:
                 raise ValueError
             body = body[1:-1]
         if not references or len(sentence) > 240 or not re.fullmatch(
-            r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ ,.\-]{8,}", body
+            r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ ,.]{8,}", body
         ):
             raise ValueError
         for key in references:
@@ -178,8 +183,11 @@ def _review(response: dict, facts: dict) -> dict:
             raise ValueError
         if len(checks) != 2 or checks[0] == checks[1]:
             raise ValueError
+        explanation = render(result["explanation"])
+        if _FOCUS[task] not in evidence:
+            raise ValueError
         return {
-            "explanation": render(result["explanation"]),
+            "explanation": explanation,
             "checklist": [render(check, question=True) for check in checks],
             "evidence": evidence,
             "usage": {key: _count(response["usage"][key]) for key in ("inputTokens", "outputTokens")},
@@ -207,7 +215,7 @@ def generate_insight(
         report["skipped_reason"] = "insufficient_data"
     elif model_id is not None:
         response = _converse(model_id, region, task, facts)
-        review = _review(response, facts)
+        review = _review(response, facts, task)
         report.update(provider="bedrock", model_id=model_id, region=region,
                       prompt_version=1, **review)
         report["text"] += (

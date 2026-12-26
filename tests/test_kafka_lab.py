@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,6 +96,27 @@ class KafkaLabTests(unittest.TestCase):
             self.publish()
         self.kafka.KafkaProducer.assert_not_called()
         self.kafka.KafkaConsumer.assert_not_called()
+
+
+@unittest.skipUnless(os.getenv("HYDROSIM_TEST_KAFKA") == "1", "optional local Kafka integration")
+class KafkaIntegrationTests(unittest.TestCase):
+    def test_replay_matches_direct_analytics(self) -> None:
+        import kafka
+
+        raw = analytics.synthetic()
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "raw.jsonl"
+            receipt = Path(folder) / "receipt.json"
+            output = Path(folder) / "replayed.jsonl"
+            source.write_bytes(raw)
+            expected = kafka_lab.publish(kafka, source, receipt)
+            for _ in range(2):
+                self.assertEqual(kafka_lab.consume(kafka, receipt, output), expected)
+                self.assertEqual(output.read_bytes(), raw)
+                self.assertEqual(
+                    analytics.transform(output.read_bytes()).report(),
+                    analytics.transform(raw).report(),
+                )
 
 
 if __name__ == "__main__":

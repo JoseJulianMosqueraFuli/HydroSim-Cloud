@@ -8,3 +8,7 @@ __pycache__
 *.db
 infra
 tests
+
+data
+.gitignore
+*.egg-info

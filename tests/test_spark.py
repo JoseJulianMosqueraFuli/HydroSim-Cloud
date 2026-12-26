@@ -76,7 +76,7 @@ class SparkParityTests(unittest.TestCase):
             dict(first, event_id="x", station_id="st-03", flow_rate_cms=-0.0),
             dict(first, event_id="y", station_id="st-03", flow_rate_cms=0.001),
         ])
-        for raw in (data + extra + b"bad\n", b"{}\n"):
+        for raw in (analytics.synthetic(), data + extra + b"bad\n", b"{}\n"):
             with self.subTest(size=len(raw)), tempfile.TemporaryDirectory() as directory:
                 expected = analytics.transform(raw)
                 path = Path(directory) / "events.jsonl"

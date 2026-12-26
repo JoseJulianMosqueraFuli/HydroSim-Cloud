@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HydroSim Cloud · Laboratorio de datos</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#103347;--mid:#486571;--accent:#006f68;--line:#d2e1df;--pale:#e2f5ee}
+body{margin:0;color:var(--ink);background:#f4f8f7;font:16px/1.55 system-ui,sans-serif}
+main,header>div{max-width:1080px;margin:auto;padding:24px}
+header{background:#0c3044;color:white}
+header>div,.split,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:-.4px;font-size:21px}
+small,.tag{font-size:13px;color:var(--mid)}
+header small{color:#b6dfda}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(27px,4vw,38px);line-height:1.2;letter-spacing:-1px}
+h2{font-size:20px;letter-spacing:-.4px}
+h3{font-size:16px}
+nav{justify-content:flex-start;gap:5px;margin:20px 0}
+button,select,input{border-radius:8px;color:var(--ink);font:inherit;font-weight:550;padding:8px 12px;border:1px solid var(--line);background:white;max-width:100%}
+button,select{cursor:pointer}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}
+button:hover{box-shadow:0 0 0 2px #7bdac9}
+article,.metrics{background:white;border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px;min-width:0}
+.metrics, .cols{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.metric strong{display:block;font-size:30px;line-height:1.3;font-variant-numeric:tabular-nums}
+.metric:nth-child(2),.price{color:var(--accent)}
+.metric:last-child{color:#9d451b}
+.tag{font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:var(--accent)}
+.chart{display:block;width:100%;height:auto;margin:14px 0;color:var(--mid);font:14px system-ui}
+#insight{white-space:pre-line}
+#insight,#status,#scores,#case{overflow-wrap:anywhere}
+#scores{margin:16px 0;padding:12px;background:var(--pale);border-radius:8px}
+#scores strong,.price{font-size:19px}
+label{font-weight:550;display:block}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+input{width:100%;display:block;margin-top:6px}
+progress{width:100%;height:20px;accent-color:var(--accent)}
+.warn{color:#9d451b}
+footer{font-size:13px;color:var(--mid);padding:8px 0}
+@media(max-width:740px){main,header>div{padding:16px}.cols,.controls{display:block}.metrics{grid-template-columns:1fr 1fr}article{padding:16px}label{margin-bottom:12px}button{font-size:14px}.chart{font-size:20px}}
+</style>
+<header><div><span class="brand"><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true"><path d="M1 10Q9 2 18 9T37 8M1 17Q9 9 18 16T37 15M1 24Q9 16 18 23T37 22" fill="none" stroke="#6de3ca" stroke-width="3"/></svg>HydroSim Cloud</span><small id="batch"></small></div></header>
+<main>
+<div class="tag">Laboratorio híbrido · Datos sintéticos</div>
+<h1>Del sensor al escenario</h1>
+<nav aria-label="Vistas"><button aria-pressed="true" data-tab="telemetry">Telemetría</button>
+<button aria-pressed="false" data-tab="decisions">Arquitectura</button>
+<button aria-pressed="false" data-tab="budget">Presupuesto</button></nav>
+<section id="telemetry">
+<div class="metrics" id="metrics"></div>
+<div class="cols">
+<article>
+<div class="split"><h2>Caudal medio diario</h2><select id="series" aria-label="Estación y tramo"></select></div>
+<div id="plot"></div>
+<small id="status"></small>
+</article>
+<article><div class="tag">Evaluación temporal</div><h2>¿Mejora la tendencia?</h2>
+<div id="scores"></div><small>Error absoluto medio en m³/s. Un valor más bajo indica menos error. La referencia usa el día anterior.</small></article>
+</div>
+<article><div class="tag" id="provider"></div><h2>Lectura del lote</h2><p id="insight"></p></article>
+</section>
+<section id="decisions" hidden>
+<article>
+<h2>¿Qué exige la carga?</h2>
+<select id="need" aria-label="Requisito dominante">
+<option>Un lote por día, pocas dependencias</option>
+<option>Reprocesar calendarios y dependencias</option>
+<option>Compartir eventos con varios consumidores</option>
+<option>Controlar la configuración de Spark</option>
+<option>Explicar cambios entre dos días</option>
+</select>
+<div id="case"></div>
+</article>
+<article><h2>Cómo comprobar la decisión</h2>
+<p>Repite el mismo lote. Verifica su huella, los conteos y la huella de los agregados diarios. Luego compara el tiempo hasta disponer de datos, el coste por lote válido y el esfuerzo para recuperarse de un fallo.</p>
+<small>El reloj local mide la transformación de referencia. Para comparar con AWS hay que registrar también la transferencia, la espera y el arranque remoto.</small></article>
+</section>
+<section id="budget" hidden>
+<article>
+<div class="tag">Plan de estudio · USD</div><h2>Cinco prácticas por ciclo</h2>
+<div class="controls">
+<label>Ciclos al mes<input id="cycles" type="number" min="1" step="1" value="1"></label>
+<label>USD por práctica<input id="per" type="number" min="0" step="0.01" value="20"></label>
+<label>Otros gastos del mes<input id="other" type="number" min="0" step="0.01" value="0"></label>
+</div>
+<progress id="meter" max="200" value="100"></progress>
+<div class="price" id="total" aria-live="polite"></div>
+<small>Asignación mensual de 200 USD. Es un ejercicio de planificación y no limita los cargos.</small>
+</article>
+<article>
+<h2>¿Qué pasa si dejo el entorno activo?</h2>
+<div class="controls">
+<label>Horas de entorno<input type="number" id="hours" min="0" step="1" value="24"></label>
+<label>Minutos por job Glue<input type="number" id="minutes" min="1" step="1" value="15"></label>
+<label>Particiones MSK<input type="number" id="parts" min="1" step="1" value="1"></label>
+</div>
+<div id="prices" aria-live="polite"></div>
+<small>Ejemplos de tarifas en USD. Glue a 0,44 por DPU-hora con 2 DPU. MWAA Small a 0,49 por hora de entorno. MSK Serverless a 0,75 por hora de clúster y 0,0015 por hora de partición. La fila de MSK incluye un lote Glue para poder comparar. Faltan red, datos, almacenamiento, logs y capacidad extra. Verifica tarifas en tu región. Estos importes son ilustrativos y se muestran aparte del plan mensual.</small>
+</article>
+</section>
+<footer>Resultados de práctica sin validez para ingeniería. El informe funciona sin conexión.</footer>
+</main>
+<script type="application/json" id="data">__LAB_DATA__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const data = JSON.parse(el("data").textContent);
+const put = (id, value) => {el(id).textContent = value};
+const fmt = n => n.toLocaleString("es-CO", {maximumFractionDigits: 3});
+const usd = n => n.toLocaleString("es-CO", {style:"currency",currency:"USD",currencyDisplay:"code"});
+const add = (id, tag, text, cls="") => {
+  const node = document.createElement(tag);
+  node.textContent = text; node.className = cls; el(id).append(node); return node;
+};
+for (const tab of document.querySelectorAll("nav button")) tab.onclick = () => {
+  for (const b of document.querySelectorAll("nav button")) {
+    b.setAttribute("aria-pressed", String(b === tab)); el(b.dataset.tab).hidden = (b !== tab);
+  }
+};
+put("batch", "Lote "+data.batch.slice(0, 12)+" · UTC");
+put("insight",data.insight);
+put("provider",data.provider==="bedrock" ? "Bedrock · Revisar borrador" : "Resumen local");
+for (const [key,label] of Object.entries({received:"Recibidos",accepted:"Únicos válidos",duplicates:"Duplicados",rejected:"Rechazados"})) {
+  const box=add("metrics","div",label,"metric");
+  const value=document.createElement("strong"); value.textContent=fmt(data.quality[key]);box.append(value);
+}
+const series = r => r.station_id+" / "+r.reach;
+for (const name of new Set(data.gold.map(series))) add("series","option",name);
+function draw(){
+  const name=el("series").value, rows=data.gold.filter(r=>series(r)===name);
+  if (!rows.length){el("series").hidden=true;put("plot","No hay eventos válidos.");put("scores","Sin datos.");return}
+  const model=data.models.find(m=>series(m)===name);
+  const low=Math.min(...rows.map(r=>r.min_flow_cms)),high=Math.max(...rows.map(r=>r.max_flow_cms));
+  const start=Date.parse(rows[0].day),last=Date.parse(rows.at(-1).day);
+  const x=r=>start===last ? 340 : 96+502*(Date.parse(r.day)-start)/(last-start);
+  const y=f=>low===high ? 120 : 209-178*(f-low)/(high-low);
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 660 260");svg.classList.add("chart");
+  svg.setAttribute("aria-label","Medias diarias de "+name+" en metros cúbicos por segundo");
+  function mark(tag,attrs,text){
+    const n=document.createElementNS(svg.namespaceURI,tag);
+    Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));
+    if(text!==undefined)n.textContent=text; svg.append(n);return n;
+  }
+  for (const f of low===high ? [low] : [high,(high+low)/2,low]){
+    mark("line",{x1:88,x2:612,y1:y(f),y2:y(f),stroke:"#d2e1df"});
+    mark("text",{x:81,y:y(f)+5,"text-anchor":"end",fill:"currentColor"},fmt(f));
+  }
+  for (const r of rows.length===1 ? rows : [rows[0],rows.at(-1)])
+    mark("text",{x:x(r),y:246,"text-anchor":"middle",fill:"currentColor"},r.day);
+  const points = (a,key)=>a.map(r=>x(r)+","+y(r[key])).join(" ");
+  mark("polygon",{points:points(rows,"max_flow_cms")+" "+points([...rows].reverse(),"min_flow_cms"),fill:"#b8e8df",opacity:0.65});
+  mark("polyline",{points:points(rows,"mean_flow_cms"),fill:"none",stroke:"#006f68","stroke-width":3});
+  for (const r of rows){
+    const point=mark("circle",{cx:x(r),cy:y(r.mean_flow_cms),r:rows.length>80?2:5,fill:"#006f68"});
+    const t=document.createElementNS(svg.namespaceURI,"title");
+    t.textContent=r.day+" · "+fmt(r.mean_flow_cms)+" m³/s"; point.append(t);
+  }
+  el("plot").replaceChildren(svg);
+  put("status","Media y rango diario en m³/s · "+rows.length+" días observados"+
+    (data.rows>data.gold.length?" · Vista parcial de los primeros 1.000 agregados. Consulta gold.jsonl para verlos todos.":""));
+  put("scores","");
+  if (model) {
+    add("scores","strong",model.beats_baseline?"Sí, reduce el error":"No supera la referencia");
+    add("scores","div","Tendencia · "+fmt(model.trend_mae_cms));
+    add("scores","div","Día anterior · "+fmt(model.persistence_mae_cms));
+    add("scores","small",model.train_days+" días de ajuste y "+model.test_days+" de prueba");
+  } else put("scores","Se necesitan al menos ocho días y una serie sin huecos.");
+}
+el("series").onchange=draw;draw();
+const choices=[
+  ["S3 → Glue → Parquet","Un job manual transforma el histórico por lote. Kafka añade operación sin reducir la espera del archivo diario.","Si solo hay unas centenas de filas, mide primero la transformación local. Si aparecen dependencias y reprocesos, evalúa un orquestador."],
+  ["MWAA → Glue","Airflow coordina el DAG y la verificación. Glue ejecuta la transformación. El entorno de Airflow añade coste por hora.","Para pocos pasos y servicios AWS, evalúa Step Functions. El DAG Python requiere un entorno compatible."],
+  ["Kafka → consumidor → S3","El registro permite lecturas independientes y repetición por offsets. El laboratorio reproduce un lote finito en local.","Si solo necesitas depositar eventos en S3, considera Firehose. Para alertas en segundos debes añadir procesamiento continuo y medir el retraso."],
+  ["EMR Serverless → Parquet","Reutiliza el job con otra configuración de Spark para comparar tiempo, memoria y coste por lote.","Vuelve a Glue si no mejora el coste total o la operación. Aísla los destinos para evitar que dos motores sobrescriban el mismo lote."],
+  ["Agregados → explicación revisada","Python calcula las diferencias. Bedrock puede explicarlas a partir de hechos acotados. El modelo no ejecuta acciones.","Para una cifra exacta basta el cálculo local. Para contrastar documentos con citas, evalúa recuperación con control de acceso."]
+];
+function choose(){
+  const [title,why,when]=choices[el("need").selectedIndex];
+  put("case","");add("case","h2",title).style.marginTop="22px";add("case","p",why);add("case","p",when);
+}
+el("need").onchange=choose;choose();
+function recalc(){
+  const number=id=>el(id).valueAsNumber;
+  const valid=ids=>ids.every(id=>Number.isFinite(number(id))&&el(id).validity.valid);
+  if (valid(["cycles","per","other"])){
+    const total=5*number("cycles")*number("per")+number("other");
+    el("meter").value=total;el("total").classList.toggle("warn",total>200);
+    put("total",usd(total)+(total>200?" · Exceso de ":" · Margen de ")+usd(Math.abs(200-total)));
+  }else{el("meter").value=0;put("total","Revisa el presupuesto introducido.")}
+  put("prices","");
+  if (!valid(["minutes","hours","parts"])) {put("prices","Revisa los tiempos y las particiones.");return}
+  const glue=2*0.44*number("minutes")/60, h=number("hours");
+  for(const [title,cost] of [["Glue",glue],["MWAA + Glue",glue+0.49*h],["MSK + Glue",glue+h*(0.75+0.0015*number("parts"))]]){
+    const line=add("prices","p",title,"split");line.style.marginTop="10px";
+    const amount=document.createElement("strong");amount.textContent=usd(cost);amount.className=cost>20?"warn":"price";line.append(amount);
+  }
+}
+document.querySelectorAll("input").forEach(input=>input.oninput=recalc);recalc();
+</script>
+</html>

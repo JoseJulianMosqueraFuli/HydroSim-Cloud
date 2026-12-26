@@ -1,0 +1,7 @@
+aws_region = "us-east-1"
+tags       = { Cycle = "lab-01" }
+
+# Optional. Keep disabled until reviewing the plan and the budget scope.
+enable_analytics_glue = false
+monthly_budget_usd    = 200
+# budget_email = "replace@example.invalid"

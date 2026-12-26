@@ -1,9 +1,19 @@
 [project]
 name = "hydrosim-cloud"
-version = "0.1.0"
-description = "Local MVP API for hydraulic simulation scenario orchestration"
+version = "0.2.0"
+description = "HydroSim hybrid analytics and scenario orchestration lab"
 requires-python = ">=3.11"
 dependencies = []
+
+[project.optional-dependencies]
+aws = ["boto3>=1.36,<2"]
+kafka = ["kafka-python>=3.0.11,<4"]
+
+[tool.setuptools]
+packages = ["hydrosim"]
+
+[tool.setuptools.package-data]
+hydrosim = ["report.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
