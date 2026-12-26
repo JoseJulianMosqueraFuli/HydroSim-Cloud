@@ -67,7 +67,7 @@ footer{font-size:13px;color:var(--mid);padding:8px 0}
 <h2>¿Qué exige la carga?</h2>
 <select id="need" aria-label="Requisito dominante">
 <option>Un lote por día, pocas dependencias</option>
-<option>Reprocesar calendarios y dependencias</option>
+<option>Migrar un DAG de MWAA a Serverless</option>
 <option>Compartir eventos con varios consumidores</option>
 <option>Controlar la configuración de Spark</option>
 <option>Explicar cambios entre dos días</option>
@@ -91,14 +91,26 @@ footer{font-size:13px;color:var(--mid);padding:8px 0}
 <small>Asignación mensual de 200 USD. Es un ejercicio de planificación y no limita los cargos.</small>
 </article>
 <article>
-<h2>¿Qué pasa si dejo el entorno activo?</h2>
+<div class="tag">Airflow · Ensayo en dos fases</div>
+<h2>De MWAA Small a MWAA Serverless</h2>
+<p>Primero ejecuta el DAG en Small y guarda el informe. Retira el entorno. Después repite el trabajo en Serverless y comprueba los mismos agregados.</p>
 <div class="controls">
-<label>Horas de entorno<input type="number" id="hours" min="0" step="1" value="24"></label>
+<label>Horas de MWAA Small<input type="number" id="hours" min="0.01" step="0.01" value="4"></label>
+<label>Segundos por tarea gestionada<input type="number" id="seconds" min="1" step="1" value="900"></label>
 <label>Minutos por job Glue<input type="number" id="minutes" min="1" step="1" value="15"></label>
-<label>Particiones MSK<input type="number" id="parts" min="1" step="1" value="1"></label>
 </div>
 <div id="prices" aria-live="polite"></div>
-<small>Ejemplos de tarifas en USD. Glue a 0,44 por DPU-hora con 2 DPU. MWAA Small a 0,49 por hora de entorno. MSK Serverless a 0,75 por hora de clúster y 0,0015 por hora de partición. La fila de MSK incluye un lote Glue para poder comparar. Faltan red, datos, almacenamiento, logs y capacidad extra. Verifica tarifas en tu región. Estos importes son ilustrativos y se muestran aparte del plan mensual.</small>
+<small>Una ejecución por fase. Ejemplo en USD con Small a 0,49 por hora y una tarea gestionada de Serverless a 0,08 por hora, con mínimo de 60 segundos. Glue usa 2 DPU a 0,44 por DPU-hora. Incluye el tiempo de espera en la tarea si permanece activa. El cálculo no apaga recursos y queda aparte del plan mensual.</small>
+</article>
+<article>
+<div class="tag">Otra práctica · Kafka</div>
+<h2>MSK Serverless en una jornada aparte</h2>
+<div class="controls">
+<label>Horas de clúster<input type="number" id="kafkaHours" min="1" step="1" value="4"></label>
+<label>Particiones MSK<input type="number" id="parts" min="1" step="1" value="1"></label>
+</div>
+<p id="kafkaCost" class="price" aria-live="polite"></p>
+<small>Ejemplo en USD con MSK Serverless a 0,75 por hora de clúster y 0,0015 por hora de partición, sin Glue. Puedes practicar primero con Kafka local. Todos los cálculos excluyen red, datos, almacenamiento, logs, impuestos y capacidad extra. Verifica las tarifas de tu región.</small>
 </article>
 </section>
 <footer>Resultados de práctica sin validez para ingeniería. El informe funciona sin conexión.</footer>
@@ -173,7 +185,7 @@ function draw(){
 el("series").onchange=draw;draw();
 const choices=[
   ["S3 → Glue → Parquet","Un job manual transforma el histórico por lote. Kafka añade operación sin reducir la espera del archivo diario.","Si solo hay unas centenas de filas, mide primero la transformación local. Si aparecen dependencias y reprocesos, evalúa un orquestador."],
-  ["MWAA → Glue","Airflow coordina el DAG y la verificación. Glue ejecuta la transformación. El entorno de Airflow añade coste por hora.","Para pocos pasos y servicios AWS, evalúa Step Functions. El DAG Python requiere un entorno compatible."],
+  ["MWAA Small → retirar → MWAA Serverless","En Small ejecuta el DAG Python y conserva su informe. Retira el entorno antes de repetir la carga desde un flujo YAML. En ambas fases Glue transforma el mismo lote.","Serverless encaja con tareas intermitentes y operadores compatibles. Para DAG con dependencias propias o control del entorno, compara la compatibilidad y el coste de mantener Small. Valida las dos salidas contra el origen."],
   ["Kafka → consumidor → S3","El registro permite lecturas independientes y repetición por offsets. El laboratorio reproduce un lote finito en local.","Si solo necesitas depositar eventos en S3, considera Firehose. Para alertas en segundos debes añadir procesamiento continuo y medir el retraso."],
   ["EMR Serverless → Parquet","Reutiliza el job con otra configuración de Spark para comparar tiempo, memoria y coste por lote.","Vuelve a Glue si no mejora el coste total o la operación. Aísla los destinos para evitar que dos motores sobrescriban el mismo lote."],
   ["Agregados → explicación revisada","Python calcula las diferencias. Bedrock puede explicarlas a partir de hechos acotados. El modelo no ejecuta acciones.","Para una cifra exacta basta el cálculo local. Para contrastar documentos con citas, evalúa recuperación con control de acceso."]
@@ -191,13 +203,26 @@ function recalc(){
     el("meter").value=total;el("total").classList.toggle("warn",total>200);
     put("total",usd(total)+(total>200?" · Exceso de ":" · Margen de ")+usd(Math.abs(200-total)));
   }else{el("meter").value=0;put("total","Revisa el presupuesto introducido.")}
+  put("kafkaCost",valid(["parts","kafkaHours"]) ?
+    usd(number("kafkaHours")*(0.75+0.0015*number("parts"))) : "Revisa las horas y las particiones.");
   put("prices","");
-  if (!valid(["minutes","hours","parts"])) {put("prices","Revisa los tiempos y las particiones.");return}
-  const glue=2*0.44*number("minutes")/60, h=number("hours");
-  for(const [title,cost] of [["Glue",glue],["MWAA + Glue",glue+0.49*h],["MSK + Glue",glue+h*(0.75+0.0015*number("parts"))]]){
+  if (!valid(["minutes","hours","seconds"])) {put("prices","Revisa los tiempos introducidos.");return}
+  const glue=2*0.44*number("minutes")/60;
+  const small=0.49*number("hours");
+  const billedSeconds=Math.max(60,number("seconds"));
+  const serverless=0.08*billedSeconds/3600;
+  const prices=[
+    ["Fase 1 · Small + Glue",small+glue],
+    ["Fase 2 · Serverless + Glue",serverless+glue],
+    ["Suma de ambas pruebas",small+serverless+2*glue]
+  ];
+  for(const [title,cost] of prices){
     const line=add("prices","p",title,"split");line.style.marginTop="10px";
     const amount=document.createElement("strong");amount.textContent=usd(cost);amount.className=cost>20?"warn":"price";line.append(amount);
   }
+  const duration=serverless.toLocaleString("es-CO",{minimumFractionDigits:4,maximumFractionDigits:4});
+  add("prices","p","Solo orquestación · Small "+usd(small)+" · Serverless USD "+duration+
+      " ("+billedSeconds+" s facturables). Cada fase suma "+usd(glue)+" de Glue.");
 }
 document.querySelectorAll("input").forEach(input=>input.oninput=recalc);recalc();
 </script>

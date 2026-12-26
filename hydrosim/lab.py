@@ -109,8 +109,7 @@ def run(data: bytes, root: Path, *, task: str = "summary", model_id: str | None 
     }
 
 
-def compare(data: bytes, report: dict) -> dict:
-    expected = transform(data).report()
+def _check_report(expected: dict, report: dict) -> None:
     if not isinstance(report, dict):
         raise ValueError("Se esperaba un objeto JSON con el informe de Spark.")
     differences = [
@@ -119,7 +118,27 @@ def compare(data: bytes, report: dict) -> dict:
     ]
     if differences:
         raise ValueError("El informe difiere en " + ", ".join(differences))
-    return {**expected, "matched": True}
+
+
+def compare(data: bytes, report: dict, *, expected_run_id: str | None = None,
+            previous: dict | None = None) -> dict:
+    """Compare both Airflow phases to the same source, rejecting reused reports."""
+    expected = transform(data).report()
+    _check_report(expected, report)
+    result = {**expected, "matched": True}
+    if expected_run_id is not None:
+        if not expected_run_id.strip() or report.get("run_id") != expected_run_id:
+            raise ValueError("El informe no corresponde al intento esperado.")
+        result["run_id"] = expected_run_id
+    if previous is not None:
+        _check_report(expected, previous)
+        ids = [previous.get("run_id"), report.get("run_id")]
+        if any(not isinstance(i, str) or not i.strip() for i in ids) or ids[0] == ids[1]:
+            raise ValueError("Se necesitan dos intentos distintos e identificables.")
+        if not expected["gold_rows"]:
+            raise ValueError("Faltan datos para comparar las dos fases de Airflow.")
+        result["matched_runs"] = ids
+    return result
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -141,6 +160,8 @@ def main(argv: list[str] | None = None) -> None:
     check = commands.add_parser("compare", help="Comparar JSONL de origen e informe de Spark")
     check.add_argument("--input", type=Path, required=True)
     check.add_argument("--report", type=Path, required=True)
+    check.add_argument("--expected-run-id", help="ID del intento actual enviado al job")
+    check.add_argument("--previous-report", type=Path, help="Informe de la primera fase de Airflow")
     args = parser.parse_args(argv)
     try:
         if args.command == "run":
@@ -152,7 +173,11 @@ def main(argv: list[str] | None = None) -> None:
             data = read_input(args.root / "raw" / args.batch_id / "events.jsonl")
             result = upload(data, args.batch_id, args.bucket, args.expected_owner, args.region)
         else:
-            result = compare(read_input(args.input), json.loads(read_input(args.report)))
+            previous = json.loads(read_input(args.previous_report)) if args.previous_report else None
+            if args.previous_report and not isinstance(previous, dict):
+                raise ValueError("El informe anterior debe ser un objeto JSON.")
+            result = compare(read_input(args.input), json.loads(read_input(args.report)),
+                             expected_run_id=args.expected_run_id, previous=previous)
     except (ValueError, OSError, RuntimeError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(result, ensure_ascii=False, indent=2))

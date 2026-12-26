@@ -1,0 +1,9 @@
+# Remove the comments only for an approved window. Use a fresh window_id.
+# lab = {
+#   account_id         = "111122223333"
+#   aws_region         = "us-east-1"
+#   project_name       = "hydrosim-cloud"
+#   window_id          = "demo01"
+#   private_subnet_ids = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+#   security_group_id  = "sg-0123456789abcdef0"
+# }

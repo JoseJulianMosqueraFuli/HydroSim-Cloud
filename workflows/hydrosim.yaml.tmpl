@@ -1,0 +1,17 @@
+hydrosim_glue:
+  schedule: null
+  tasks:
+    transform_batch:
+      operator: airflow.providers.amazon.aws.operators.glue.GlueJobOperator
+      job_name: "${job}"
+      update_config: false
+      wait_for_completion: true
+      stop_job_run_on_kill: true
+      job_poll_interval: 30
+      retries: 0
+      execution_timeout:
+        __type__: datetime.timedelta
+        seconds: 1200
+      script_args:
+        "--batch_id": "${batch}"
+        "--request_id": "${request}"

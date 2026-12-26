@@ -1,51 +1,60 @@
 # HydroSim Cloud
 
-Modernizacion cloud-native de una plataforma de modelado hidraulico en AWS.
+Laboratorio de migración híbrida, analítica, ML e IA generativa en AWS. Un PC simula el origen de telemetría. Las mismas lecturas se procesan con Python o Spark, se pueden repetir con Kafka y alimentan un escenario de prueba. **Los datos y los resultados son sintéticos.** El motor `demo` verifica el flujo de datos. HEC-RAS sigue sin configurar.
 
-El objetivo es ejecutar escenarios de simulacion de forma automatizada y escalable, integrar datos curados de Amazon Redshift con el software ISV y medir el rendimiento de cada ejecucion.
+## Empezar en local
 
-## Estado del proyecto
-
-El MVP de la API se ejecuta localmente y simula la recepcion, ejecucion y consulta de escenarios. Su motor `demo` genera una salida sintetica y **no realiza calculos hidraulicos**. La integracion real con HEC-RAS todavia no esta configurada. HEC-RAS es el motor de referencia para rios e inundaciones en EE. UU., no una seleccion confirmada por la vacante. La fundacion Terraform existe, pero no hay infraestructura desplegada.
-
-La arquitectura, los supuestos y las decisiones pendientes estan en [docs/plan-inicial.md](docs/plan-inicial.md). La fundacion Terraform esta en [infra/](infra/).
-
-## Ejecutar el MVP local
-
-Requiere Python 3.11 o superior; no necesita instalar paquetes externos.
+Con Python 3.11 o superior, desde la raíz y sin dependencias externas, ejecuta ambos comandos. En Windows puedes usar `py -3.11` en lugar de `python3`.
 
 ```sh
-python -m hydrosim.api
+python3 -m hydrosim.lab run
+python3 scripts/estudio.py
 ```
 
-La API escucha en `http://127.0.0.1:8080` y guarda estado local en `data/scenarios.sqlite3`. Para crear una ejecucion sintetica desde otra terminal:
+- Abre el archivo que indica `dashboard` en la primera salida. Cambia de estación para comparar el error de dos modelos. Explora las decisiones de arquitectura y el efecto de mantener los servicios encendidos.
+- Abre `data/lab/estudio.html` para practicar con **24 casos originales**. Escribe tu decisión, revela la explicación y marca qué repasar. Las notas de estudio duran hasta recargar o cerrar la página.
+- La muestra de 14 días contiene 676 entradas, 672 eventos válidos únicos, un duplicado, tres rechazos y 28 agregados diarios. `raw` apunta al archivo de origen. `output` contiene los datos procesados, el escenario, el informe y las métricas de esa ejecución. Repetir genera otra carpeta y reutiliza el mismo origen.
+
+La [guía del laboratorio](docs/laboratorio.md) reúne el contrato de datos, las cinco jornadas de práctica, el diagrama, la comparación de costos, los ensayos de fallos y las preguntas de los seis pilares de Well-Architected.
+
+## Elegir una ruta
+
+| Quiero practicar | Punto de entrada | Alcance |
+| --- | --- | --- |
+| Conectividad y migración | [Arquitectura](docs/casos/arquitectura.md) y [transferencia a S3](docs/spark.md) | Archivo local, envío HTTPS explícito, comprobación de propietario, integridad y reintentos. VPN y Direct Connect son variantes de diseño. |
+| Ingeniería de datos | [Casos de datos](docs/casos/datos.md), [Spark](docs/spark.md) y [Kafka](docs/kafka.md) | Job PySpark reutilizable, Glue opcional, reproducción local y conciliación. EMR Serverless requiere una aplicación existente. |
+| Automatización y operación | [Casos de DevOps](docs/casos/devops.md), [Terraform](infra/README.md) y [DAG de Airflow](dags/hydrosim_glue.py) | CI sin despliegue y validación del job en un entorno de Airflow compatible. |
+| Aprendizaje automático | [Casos de ML](docs/casos/ml.md) | Regresión frente a persistencia, separación temporal, error por estación y cambios de distribución. |
+| IA generativa | [Casos de GenAI](docs/casos/genai.md) y [evaluación de Bedrock](docs/ia.md) | Informes locales de resumen, calidad o cambio. Solo `--model-id` solicita inferencia, con métricas agregadas. |
+
+Para empezar en AWS elegiría **S3 y Glue bajo demanda**. Añade MWAA si necesitas coordinar DAG, y Kafka si necesitas consumidores independientes con repetición. Son decisiones distintas. Para [practicar con Airflow](docs/airflow.md), levanta MWAA Small en su configuración aislada, guarda la evidencia y retira el entorno antes de pasar a MWAA Serverless. Kafka se prueba por separado. El proyecto no crea MSK.
+
+## Enviar un escenario a la API
+
+El laboratorio ejecuta directamente el motor de prueba. Para probar además el servicio asíncrono, inicia la API y envíale el archivo generado. La API escucha en `127.0.0.1:8080` y guarda estado en `data/scenarios.sqlite3`. Carece de autenticación local. Mantenla en loopback y usa solo datos sintéticos.
 
 ```sh
+python3 -m hydrosim.api
+```
+
+Desde otra terminal sustituye `EJECUCION` por el último componente de `output` y `ID` por el `scenario_id` devuelto. También puedes enviar [el ejemplo mínimo](examples/scenario.json).
+
+```sh
+curl http://127.0.0.1:8080/health
 curl -X POST http://127.0.0.1:8080/scenarios \
   -H 'Content-Type: application/json' \
-  --data @examples/scenario.json
+  --data @data/lab/runs/EJECUCION/scenario.json
+curl http://127.0.0.1:8080/scenarios/ID
 ```
 
-Consulta el estado con el `scenario_id` de la respuesta:
+## Pruebas y AWS
 
 ```sh
-curl http://127.0.0.1:8080/scenarios/<scenario_id>
+python3 -m unittest discover -s tests -v
 ```
 
-Rutas implementadas: `GET /health`, `POST /scenarios` y `GET /scenarios/{scenario_id}`. El modo local no tiene autenticacion: solo debe usarse en loopback y con datos no sensibles. No expongas el contenedor o servidor a una red compartida o publica.
+La suite base funciona sin cuenta ni paquetes externos. Las integraciones de [Spark y Airflow](docs/spark.md), [Kafka](docs/kafka.md) y [DAG Factory para MWAA Serverless](docs/mwaa-serverless.md) se activan por separado. Para las integraciones de pago instala el extra `python3 -m pip install '.[aws]'` en un entorno virtual y revisa cuenta, región, permisos y gasto antes de utilizarlas.
 
-Ejecuta las pruebas automatizadas con:
+El [prototipo en Terraform](infra/README.md) declara API Gateway HTTP con IAM, Lambda, Step Functions, DynamoDB y S3. Glue y las alertas de presupuesto se habilitan por separado. No hay despliegue automático. Trabajamos con un objetivo de **200 USD al mes** y 10 a 20 USD por práctica de un día. El gasto depende del uso y de lo que siga aprovisionado al terminar.
 
-```sh
-python -m unittest discover -s tests -v
-```
-
-## Despliegue AWS (prototipo)
-
-La configuracion Terraform tambien incluye una HTTP API con autenticacion AWS IAM, Lambda, Step Functions, DynamoDB y el bucket privado. Usa `demo` como worker; este flujo **no instala ni ejecuta HEC-RAS y no crea Batch ni EC2**.
-
-Con credenciales SSO activas y cuenta/región revisadas, inicializa `infra/environments/dev` siguiendo [infra/README.md](infra/README.md), genera y revisa `terraform plan` antes de cualquier `apply`. Objetivo de costo acordado para `dev`: USD 100/mes; es un objetivo, no un tope garantizado.
-
-## Siguiente etapa
-
-Probar el flujo AWS con `demo`, agregar tareas Batch Linux si el procesamiento las necesita, y diseñar el worker EC2/SSM para HEC-RAS luego de validar el software, la licencia, el modo automatizado y el presupuesto. Integrar Redshift cuando haya un entorno disponible. No ejecutar `terraform apply` hasta verificar la identidad de AWS, revisar el plan y confirmar el costo.
+El [plan inicial](docs/plan-inicial.md) conserva el contexto del motor hidráulico, Redshift y los futuros workers. La guía del laboratorio recoge el alcance y el presupuesto actuales.

@@ -109,6 +109,21 @@ class LabTests(unittest.TestCase):
         self.assertEqual(len((out / "quarantine.jsonl").read_bytes().splitlines()), 2)
         self.assertEqual(info["gold_rows"], 0)
 
+    def test_mwaa_migration_requires_two_matching_independent_runs(self):
+        data = synthetic(1)
+        small = dict(transform(data).report(), run_id="small")
+        serverless = dict(small, run_id="serverless")
+        verified = compare(data, serverless, previous=small, expected_run_id="serverless")
+        self.assertEqual(verified["matched_runs"], ["small", "serverless"])
+        with self.assertRaisesRegex(ValueError, "intento esperado"):
+            compare(data, serverless, expected_run_id="stale")
+        for previous in (serverless, dict(small, run_id=""), dict(small, gold_rows=3)):
+            with self.subTest(previous=previous), self.assertRaises(ValueError):
+                compare(data, serverless, previous=previous)
+        empty = transform(b"bad").report()
+        with self.assertRaisesRegex(ValueError, "Faltan datos"):
+            compare(b"bad", dict(empty, run_id="b"), previous=dict(empty, run_id="a"))
+
     def test_archive_tampering_is_detected(self):
         data = synthetic(1)
         raw = Path(run(data, self.root)["raw"])

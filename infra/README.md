@@ -7,6 +7,8 @@
 
 El bootstrap empieza con estado local porque el bucket remoto todavia no existe. `*.tfstate` esta excluido de Git; conserva el estado local de bootstrap de forma segura y no lo compartas. El estado del entorno `dev` usa backend S3 con cifrado y bloqueo nativo por archivo (`use_lockfile`), disponible en Terraform 1.10 o superior.
 
+La raíz separada [mwaa-lab](environments/mwaa-lab/) permite estudiar MWAA Small temporalmente sobre red existente. Está inactiva por defecto y usa su propio estado. Revisa [la secuencia de Airflow](../docs/airflow.md) antes de utilizarla. La segunda fase, MWAA Serverless, se gestiona por separado.
+
 ## Requisitos previos
 
 - Terraform 1.10 o superior.
@@ -38,7 +40,36 @@ terraform validate
 terraform plan
 ```
 
-El entorno `dev` incluye ahora el prototipo cloud: API Gateway HTTP API con AWS IAM auth, dos funciones Lambda, Step Functions, DynamoDB bajo demanda y un bucket privado. El workflow solo corre el motor demo sintetico. No incluye VPC, Redshift, AWS Batch, EC2 Windows ni HEC-RAS; requieren decisiones técnicas y validación del software/licencia. La región propuesta es `us-east-1` y el objetivo de costo inicial es USD 100/mes. Cualquier alerta de presupuesto sera preventiva: AWS Budgets no detiene por si solo los recursos ni garantiza un tope de gasto.
+## Alcance de desarrollo
+
+El entorno `dev` incluye API Gateway HTTP con autorización IAM, dos funciones Lambda, Step Functions, DynamoDB bajo demanda y un bucket privado versionado. El worker usa el motor sintético. La región propuesta es `us-east-1`. El entorno no aprovisiona VPC, VPN, NAT, Redshift, Batch, EC2, HEC-RAS, MWAA, EMR, MSK ni endpoints de ML.
+
+| Opción en terraform.tfvars | Valor inicial | Efecto al habilitar |
+| --- | --- | --- |
+| `enable_analytics_glue` | `false` | Instala [el job de PySpark](../docs/spark.md), código, rol y logs. El job solo corre cuando se inicia. Máximo de dos workers G.1X, 15 minutos, una ejecución simultánea y cero reintentos automáticos. |
+| `budget_email` | `null` | Crea un presupuesto mensual sin filtros de proyecto. Usa la cuenta miembro de laboratorio y comprueba el ámbito de facturación. La dirección queda en el estado, aunque se marque sensible. |
+| `monthly_budget_usd` | `200` | Define el umbral del presupuesto cuando existe un destinatario. Los avisos de costo real usan 50 %, 80 % y 100 %. Hay otro de previsión al 100 %. |
+| `tags` | `{}` | Añade etiquetas a los recursos compatibles. El ejemplo indica el ciclo de la práctica. |
+
+El objetivo de la [ruta de cinco jornadas](../docs/laboratorio.md) es de 10 a 20 USD por jornada dentro del presupuesto mensual de 200 USD. [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) tiene demora. Verifica la recepción de los avisos y lleva un control de horas por separado. La alerta no detiene recursos. Si se retira el correo del plan se elimina el presupuesto opcional.
+
+Para cada jornada revisa el plan con las variables del ciclo. Al finalizar, comprueba trabajos activos, exporta los informes y revisa el plan al desactivar Glue. Conserva los datos y protecciones persistentes. El bucket de artefactos y DynamoDB tienen `prevent_destroy`. La infraestructura actual no es un entorno totalmente desechable. El código del job y los resultados pueden conservar versiones en S3.
+
+## Validación sin cuenta de AWS
+
+En una copia limpia, desde la raíz del repositorio, usa los proveedores fijados en los archivos de bloqueo. La inicialización descarga paquetes y omite el backend. Tanto dev como mwaa-lab prueban planes con AWS simulado. No sustituyen una revisión del plan contra el entorno autorizado.
+
+```sh
+terraform fmt -check -recursive infra
+terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly
+terraform -chdir=infra/bootstrap validate
+terraform -chdir=infra/environments/dev init -backend=false -lockfile=readonly
+terraform -chdir=infra/environments/dev validate
+terraform -chdir=infra/environments/dev test
+terraform -chdir=infra/environments/mwaa-lab init -backend=false -lockfile=readonly
+terraform -chdir=infra/environments/mwaa-lab validate
+terraform -chdir=infra/environments/mwaa-lab test
+```
 
 ## Seguridad y operacion
 

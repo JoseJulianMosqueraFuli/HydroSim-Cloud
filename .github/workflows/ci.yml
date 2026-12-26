@@ -43,10 +43,12 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - name: Validate without a state backend
         run: |
-          for root in infra/bootstrap infra/environments/dev
+          for root in infra/bootstrap infra/environments/dev infra/environments/mwaa-lab
           do
             terraform -chdir="$root" init -backend=false -lockfile=readonly
             terraform -chdir="$root" validate
           done
-      - name: Test dev with mock providers
-        run: terraform -chdir=infra/environments/dev test
+      - name: Test development and isolated Airflow plans with mock providers
+        run: |
+          terraform -chdir=infra/environments/dev test
+          terraform -chdir=infra/environments/mwaa-lab test
