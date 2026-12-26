@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HydroSim Cloud · Casos de estudio</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#103347;--mid:#486571;--sea:#006f68;--line:#d2e1df;--pale:#e2f5ee;color-scheme:light}
+body{margin:0;background:#f4f8f7;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+header{background:#0c3044;color:white}
+header>div,main{max-width:1110px;margin:auto;padding:22px}
+header>div,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header strong{display:flex;align-items:center;gap:12px;font-size:21px;letter-spacing:-.4px}
+header span{font-size:14px;color:#b6dfda}
+.tag{font-size:13px;font-weight:700;color:var(--sea);letter-spacing:.7px;text-transform:uppercase}
+h1,h2,p{margin:0 0 12px}
+h1{font-size:clamp(27px,4vw,38px);line-height:1.25;letter-spacing:-1px}
+h2{margin-top:6px;font-size:23px;line-height:1.25}
+.layout{display:grid;grid-template-columns:minmax(220px,28%) minmax(0,1fr);gap:18px}
+article,aside{background:white;border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0;overflow-wrap:anywhere}
+aside{align-self:start;padding:16px}
+section{min-width:0}
+button,select,textarea{color:var(--ink);font:inherit;font-weight:550;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:white;max-width:100%}
+button,summary,select{cursor:pointer}
+button:hover,summary:hover{box-shadow:0 0 0 2px #7bdac9}
+button[aria-pressed=true],button[aria-current=true]{background:var(--ink);border-color:var(--ink);color:white}
+button:disabled{opacity:.5;cursor:default}
+nav button{width:100%;margin-top:7px;text-align:left;font-size:14px}
+nav span{display:block;margin-top:3px;font-size:12px;font-weight:400}
+progress{accent-color:var(--sea);width:100%}
+select{margin-bottom:18px}
+label{display:block;font-size:14px;color:var(--mid);font-weight:600;margin-top:18px}
+textarea{display:block;width:100%;resize:vertical;font-weight:400;font-size:16px;margin:6px 0 16px}
+summary{padding:10px 14px;background:var(--pale);color:var(--sea);font-weight:650;border-radius:8px}
+details[open] summary{margin-bottom:16px}
+a{color:var(--sea)}
+code{font:14px/1.5 ui-monospace,monospace;background:#f1f6f5;padding:2px}
+pre{white-space:pre-wrap;background:#f1f6f5;padding:12px;border-radius:8px}
+.controls{display:flex;flex-wrap:wrap;gap:6px}
+#next{color:white;background:var(--sea)}
+footer{font-size:13px;color:var(--mid);padding:12px 0}
+@media(max-width:720px){.layout{display:block}aside{margin-bottom:12px}nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}main,header>div,article,aside{padding:14px}button{font-size:14px}nav button{padding:6px 9px;font-size:13px}select{width:100%;font-size:14px}}
+</style>
+<header><div><strong><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true"><path d="M1 10Q9 2 18 9T37 8M1 17Q9 9 18 16T37 15M1 24Q9 16 18 23T37 22" fill="none" stroke="#6de3ca" stroke-width="3"/></svg>HydroSim Cloud</strong><span id="total" aria-live="polite"></span></div></header>
+<main>
+<div class="tag">Práctica de certificación AWS</div>
+<div class="row"><h1>Decisiones de arquitectura</h1><select id="exam" aria-label="Certificación"></select></div>
+<noscript>Activa JavaScript para navegar por los casos locales.</noscript>
+<div class="layout">
+<aside>
+<strong id="count" aria-live="polite"></strong>
+<progress id="progress" aria-label="Dominios evaluados en esta certificación"></progress>
+<nav id="domains" aria-label="Dominios"></nav>
+</aside>
+<section>
+<!-- CASES -->
+<div class="row" style="margin-top:14px">
+<div class="controls" role="group" aria-label="Autoevaluación">
+<button data-status="Repasar">Repasar</button><button data-status="Lo domino">Lo domino</button>
+</div>
+<div class="controls"><button id="previous">Anterior</button><button id="next">Siguiente →</button></div>
+</div>
+<footer>Casos originales de práctica. Tu respuesta y tus marcas permanecen en esta página hasta que la cierres o la recargues. Vuelve a pulsar una marca para quitarla. Los enlaces externos requieren conexión.</footer>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const cards = [...document.querySelectorAll("article")];
+const marks = [...document.querySelectorAll("[data-status]")];
+const titles = new Set(cards.map(c => c.dataset.exam));
+for (const title of titles) el("exam").add(new Option(title,title));
+let current = cards[0];
+function show(card) {
+  current.hidden = true;
+  current = card;
+  card.hidden = false;
+  const exam = card.dataset.exam;
+  el("exam").value = exam;
+  const group = cards.filter(c => c.dataset.exam === exam);
+  const count = group.filter(c => c.dataset.mark).length;
+  el("count").textContent = count+" de "+group.length+" evaluados";
+  el("progress").max = group.length;
+  el("progress").value = count;
+  el("total").textContent = cards.length+" casos · "+cards.filter(c => c.dataset.mark==="Lo domino").length+
+    " dominados · "+cards.filter(c => c.dataset.mark==="Repasar").length+" por repasar";
+  el("domains").replaceChildren(...group.map(c => {
+    const button = document.createElement("button");
+    button.textContent = c.querySelector("h2").textContent;
+    button.setAttribute("aria-current", String(c===card));
+    const label = document.createElement("span");
+    label.textContent = c.dataset.mark || "Pendiente";
+    button.append(label);
+    button.onclick = () => show(c);
+    return button;
+  }));
+  for (const button of marks) button.setAttribute("aria-pressed", String(button.dataset.status===card.dataset.mark));
+  el("previous").disabled = card === cards[0];
+  el("next").disabled = card === cards.at(-1);
+}
+function step(offset) {
+  show(cards[cards.indexOf(current)+offset]);
+  window.scrollTo(0,0);
+}
+el("previous").onclick = () => step(-1);
+el("next").onclick = () => step(1);
+el("exam").onchange = () => show(cards.find(c => c.dataset.exam===el("exam").value));
+for (const button of marks) button.onclick = () => {
+  current.dataset.mark = current.dataset.mark===button.dataset.status ? "" : button.dataset.status;
+  show(current);
+};
+show(current);
+</script>
+</html>
