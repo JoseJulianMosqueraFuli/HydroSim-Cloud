@@ -55,8 +55,10 @@ def blocks(text: str, source: Path) -> str:
 def render_exam(source: Path) -> str:
     raw = source.read_text(encoding="utf-8")
     intro, *sections = re.split(r"^## (\d+\. .+)$", raw, flags=re.M)
-    title = intro.splitlines()[0].removeprefix("# ")
-    if not sections:
+    title = intro.partition("\n")[0].removeprefix("# ")
+    guide = re.search(r"\]\((https://docs\.aws\.amazon\.com/[^)\s]+)\)", intro)
+    link = inline(f"[Guía de AWS ↗]({guide[1]})", source) if guide else ""
+    if not title or not sections:
         raise ValueError(f"Faltan dominios en {source.name}.")
     articles = []
     for heading, content in zip(sections[::2], sections[1::2]):
@@ -66,7 +68,8 @@ def render_exam(source: Path) -> str:
             raise ValueError(f"Revisa la pregunta y la respuesta en {source.name}, {domain}.")
         articles.append(
             f'<article hidden data-exam="{escape(title)}">'
-            f'<div class="tag">{escape(weight)}</div><h2>{escape(domain)}</h2>'
+            f'<div class="row tag"><span>{escape(weight)}</span>{link}</div>'
+            f'<h2>{escape(domain)}</h2>'
             f'{blocks(question.removeprefix("**Caso.** "), source)}'
             '<label>Tu decisión y la condición que la cambiaría'
             '<textarea rows="3" placeholder="Escribe aquí si quieres contrastar tu respuesta."></textarea></label>'
