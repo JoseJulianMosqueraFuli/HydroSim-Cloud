@@ -1,13 +1,28 @@
 # HydroSim Cloud
 
-Laboratorio de migración híbrida, analítica, ML e IA generativa en AWS. Un PC simula el origen de telemetría. Las mismas lecturas se procesan con Python o Spark, se pueden repetir con Kafka y alimentan un escenario de prueba. **Los datos y los resultados son sintéticos.** El motor `demo` verifica el flujo de datos. HEC-RAS sigue sin configurar.
+Laboratorio de migración híbrida, analítica, ML e IA generativa en AWS. Un PC simula el origen de telemetría. Las mismas lecturas pasan por Python, SQLite o Spark, se pueden repetir con Kafka y alimentan una simulación horaria. **Usa solo datos sintéticos.** El balance de agua es un ejercicio didáctico. HEC-RAS sigue sin configurar.
 
 ## Empezar en local
 
-Con Python 3.11 o superior, desde la raíz y sin dependencias externas, ejecuta ambos comandos. En Windows puedes usar `py -3.11` en lugar de `python3`.
+Con Python 3.11 o superior, desde la raíz y sin dependencias externas, inicia la consola. En Windows puedes usar `py -3.11` en lugar de `python3`.
+
+```sh
+python3 -m hydrosim.api
+```
+
+Abre [la consola local](http://127.0.0.1:8080). No necesita credenciales ni llama a AWS.
+
+1. Pulsa **Crear muestra** o importa un JSONL de [PostgreSQL](docs/onprem.md) o [Kafka](docs/kafka.md). Comprueba cuántas lecturas se aceptan, cuántas se rechazan y si SQLite y Python coinciden en cada agregado diario.
+2. En la muestra de 14 días selecciona `st-01` y el 14 de enero. Pulsa **Comparar 24 horas**. Con las salidas iniciales de 24 y 32 m³/s, los volúmenes finales son 600.000 y 17.520 m³. Cambia la capacidad o la salida y revisa el vertido, el déficit y el error de balance. Los enlaces JSON incluyen el detalle horario.
+3. Abre **Datos, ML y presupuesto** para comparar modelos y explorar costos. En **Casos AWS** busca, por ejemplo, «MWAA Small o Serverless». La búsqueda local devuelve fragmentos de las guías y su ubicación.
+
+La [API](hydrosim/api.py) escucha por defecto en `127.0.0.1:8080`, sin autenticación local. Mantenla en loopback. El [laboratorio](hydrosim/workspace.py) muestra las últimas 25 ejecuciones de `data/lab` y guarda los escenarios en `data/scenarios.sqlite3`. Puedes cambiar las rutas con `HYDROSIM_LAB_ROOT` y `HYDROSIM_DB_PATH`. Para detener el servidor pulsa Ctrl+C.
+
+### Trabajar desde la terminal
 
 ```sh
 python3 -m hydrosim.lab run
+python3 -m hydrosim.advisor 'MWAA Small o Serverless' --exam SAP-C03
 python3 scripts/estudio.py
 ```
 
@@ -21,23 +36,30 @@ La [guía del laboratorio](docs/laboratorio.md) reúne el contrato de datos, las
 
 | Quiero practicar | Punto de entrada | Alcance |
 | --- | --- | --- |
-| Conectividad y migración | [Arquitectura](docs/casos/arquitectura.md) y [transferencia a S3](docs/spark.md) | Archivo local, envío HTTPS explícito, comprobación de propietario, integridad y reintentos. VPN y Direct Connect son variantes de diseño. |
-| Ingeniería de datos | [Casos de datos](docs/casos/datos.md), [Spark](docs/spark.md) y [Kafka](docs/kafka.md) | Job PySpark reutilizable, Glue opcional, reproducción local y conciliación. EMR Serverless requiere una aplicación existente. |
+| Conectividad y migración | [Arquitectura](docs/casos/arquitectura.md), [PostgreSQL](docs/onprem.md) y [transferencia a S3](docs/spark.md) | Extracción completa e incremental, cliente de API con IAM, envío HTTPS explícito e integridad. VPN y Direct Connect son variantes de diseño. |
+| Ingeniería de datos | [Casos de datos](docs/casos/datos.md), [Spark](docs/spark.md), [Glue y MWAA Serverless](docs/cloud-run.md) y [Kafka](docs/kafka.md) | SQL local, job PySpark reutilizable, ejecución opcional y conciliación. EMR Serverless requiere una aplicación existente. |
 | Automatización y operación | [Casos de DevOps](docs/casos/devops.md), [Terraform](infra/README.md) y [DAG de Airflow](dags/hydrosim_glue.py) | CI sin despliegue y validación del job en un entorno de Airflow compatible. |
 | Aprendizaje automático | [Casos de ML](docs/casos/ml.md) | Regresión frente a persistencia, separación temporal, error por estación y cambios de distribución. |
-| IA generativa | [Casos de GenAI](docs/casos/genai.md) y [evaluación de Bedrock](docs/ia.md) | Informes locales de resumen, calidad o cambio. Solo `--model-id` solicita inferencia, con métricas agregadas. |
+| IA generativa | [Casos de GenAI](docs/casos/genai.md), [buscador](hydrosim/advisor.py) y [evaluación de Bedrock](docs/ia.md) | Solo `--model-id` solicita inferencia. El informe usa métricas agregadas y el buscador usa términos y extractos de los casos. |
 
 Para empezar en AWS elegiría **S3 y Glue bajo demanda**. Añade MWAA si necesitas coordinar DAG, y Kafka si necesitas consumidores independientes con repetición. Son decisiones distintas. Para [practicar con Airflow](docs/airflow.md), levanta MWAA Small en su configuración aislada, guarda la evidencia y retira el entorno antes de pasar a MWAA Serverless. Kafka se prueba por separado. El proyecto no crea MSK.
 
 ## Enviar un escenario a la API
 
-El laboratorio ejecuta directamente el motor de prueba. Para probar además el servicio asíncrono, inicia la API y envíale el archivo generado. La API escucha en `127.0.0.1:8080` y guarda estado en `data/scenarios.sqlite3`. Carece de autenticación local. Mantenla en loopback y usa solo datos sintéticos.
+Desde otra terminal prueba el [cliente](hydrosim/bridge.py) con el [ejemplo de cuatro horas](examples/reservoir.json). También acepta el archivo `reservoir.json` generado por el laboratorio. Sin `--execute` calcula la referencia sin hacer peticiones. Al ejecutar envía una vez, consulta el estado y compara entrada y resultado con la referencia.
 
 ```sh
-python3 -m hydrosim.api
+python3 -m hydrosim.bridge --input examples/reservoir.json --local-port 8080 --execute
 ```
 
-Desde otra terminal sustituye `EJECUCION` por el último componente de `output` y `ID` por el `scenario_id` devuelto. También puedes enviar [el ejemplo mínimo](examples/scenario.json).
+Para preparar la variante de AWS, toma el identificador de `api_base_url` del Terraform de dev. Usa una sesión temporal de la cuenta prevista con permisos para consultar la identidad, leer esa HTTP API e invocar sus rutas POST y GET de escenarios. Con los valores reales, revisa el plan antes de agregar `--execute`, que puede generar cargos. El cliente valida cuenta y endpoint y firma con SigV4.
+
+```sh
+python3 -m hydrosim.bridge --input examples/reservoir.json \
+  --api-id "$API_ID" --region "$AWS_REGION" --expected-owner "$OWNER"
+```
+
+Para probar el motor de transporte `demo` con curl, sustituye `EJECUCION` por el último componente de `output` e `ID` por el `scenario_id` devuelto.
 
 ```sh
 curl http://127.0.0.1:8080/health

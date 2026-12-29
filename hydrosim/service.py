@@ -5,6 +5,7 @@ from concurrent.futures import Executor
 from typing import Any, Callable
 from uuid import uuid4
 
+from hydrosim.engine import reservoir_inputs
 from hydrosim.repository import ScenarioRepository
 
 EngineRunner = Callable[[str, dict[str, Any]], dict[str, Any]]
@@ -23,13 +24,19 @@ def normalize_scenario(payload: Any) -> dict[str, Any]:
         raise InvalidScenarioError("name must be a non-empty string of at most 120 characters.")
 
     engine = payload.get("engine", "demo")
-    if not isinstance(engine, str) or engine not in {"demo", "hec-ras"}:
-        raise InvalidScenarioError("engine must be either 'demo' or 'hec-ras'.")
+    if not isinstance(engine, str) or engine not in {"demo", "hec-ras", "reservoir"}:
+        raise InvalidScenarioError("Choose 'demo', 'reservoir' or 'hec-ras'.")
 
     parameters = payload.get("parameters", {})
     if not isinstance(parameters, dict):
         raise InvalidScenarioError("parameters must be a JSON object.")
-    if len(json.dumps(parameters).encode("utf-8")) > 32_768:
+    try:
+        if engine == "reservoir":
+            reservoir_inputs(parameters)
+        size = len(json.dumps(parameters, allow_nan=False).encode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise InvalidScenarioError(str(error)) from error
+    if size > 32_768:
         raise InvalidScenarioError("parameters must not exceed 32 KiB.")
 
     return {

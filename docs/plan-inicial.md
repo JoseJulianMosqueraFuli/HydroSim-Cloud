@@ -1,5 +1,7 @@
 # Plan inicial — HydroSim Cloud
 
+> Documento histórico. Para el alcance implementado, las variantes de analítica y el presupuesto actualizado de 200 USD al mes, consulta la [guía del laboratorio](laboratorio.md).
+
 ## 1. Objetivo
 
 Modernizar la ejecucion de modelos hidraulicos como un servicio automatizado en AWS. La plataforma debe iniciar escenarios de forma controlada, obtener sus datos desde capas curadas de Redshift, ejecutar el software ISV en capacidad escalable y conservar entradas, resultados y metricas para auditoria y analisis.

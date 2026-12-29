@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HydroSim Cloud · Consola local</title>
+  <link rel="stylesheet" href="/console.css">
+  <script src="/console.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand">
+    <svg width="42" height="34" viewBox="0 0 42 34" fill="none" stroke="#76e1c9" stroke-width="3" aria-hidden="true">
+      <path d="M2 16 14 4l7 7 6-6 12 12" stroke="white"/>
+      <path d="M2 20q6-5 12 0t12 0t14 0M2 28q6-5 12 0t12 0t14 0"/>
+    </svg>HydroSim Cloud
+  </div>
+  <nav><a href="#simulation">Simulación</a><a href="#study">Casos AWS</a></nav>
+  <span class="mode">Local · sin conexión a AWS</span>
+</div></header>
+<main class="wrap">
+  <div class="bar heading">
+    <div><div class="eyebrow">Laboratorio de telemetría</div><h1>Balance de agua</h1></div>
+    <form id="load">
+      <fieldset class="actions">
+        <label>Días <input id="days" type="number" min="1" max="365" value="14" required></label>
+        <button type="submit">Crear muestra</button>
+        <button type="button" class="outline" id="choose">Importar JSONL</button>
+        <input type="file" id="file" accept=".jsonl,.ndjson" hidden>
+      </fieldset>
+    </form>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="empty" class="panel" hidden>
+    <h2>Empieza con dos estaciones y 14 días</h2>
+    <p>Usa <b>Crear muestra</b> para procesar 676 registros, medir la calidad y simular dos descargas.
+       También puedes importar la salida sintética de PostgreSQL o Kafka, hasta 16 MiB.</p>
+  </section>
+  <section id="lab" hidden>
+    <div class="bar run">
+      <label>Ejecución <select id="history"></select></label>
+      <span id="parity"></span>
+      <a id="report" target="_blank" rel="noopener">Datos, ML y presupuesto ↗</a>
+    </div>
+    <div id="counts" class="counts"></div>
+    <p id="incomplete" class="panel" hidden>Faltan días con 24 lecturas en punto. Revisa las horas UTC, las repeticiones y los rechazos.</p>
+    <div class="grid" id="simulation">
+      <form id="controls" class="panel">
+        <fieldset>
+          <h2>Escenarios</h2>
+          <label>Estación y tramo<select id="station"></select></label>
+          <label>Día UTC<select id="day"></select></label>
+          <div class="pair">
+            <label>Capacidad (m³)<input id="capacity" type="number" value="600000" min="0.001" max="1000000000000" step="0.001" required></label>
+            <label>Inicial (m³)<input id="initial" type="number" value="240000" min="0" max="1000000000000" step="0.001" required></label>
+          </div>
+          <div class="pair">
+            <label>Salida A (m³/s)<input id="a" type="number" value="24" min="0" max="1000000" step="0.001" required></label>
+            <label>Salida B (m³/s)<input id="b" type="number" value="32" min="0" max="1000000" step="0.001" required></label>
+          </div>
+          <button type="submit" id="simulate">Comparar 24 horas</button>
+          <small>Ambas series usan el mismo caudal de entrada. Solo cambia la salida solicitada.</small>
+        </fieldset>
+      </form>
+      <article class="panel plot">
+        <div class="bar"><h2 id="plotTitle">Caudal de entrada</h2><span id="legend"></span></div>
+        <svg id="chart" role="img" aria-labelledby="plotTitle"></svg>
+        <div id="explain"></div>
+        <div id="comparison" hidden>
+          <table>
+            <caption>Balance en m³ · <a id="jsonA" target="_blank" rel="noopener">JSON A ↗</a> · <a id="jsonB" target="_blank" rel="noopener">JSON B ↗</a></caption>
+            <thead><tr><th scope="col">Volumen</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+            <tbody id="totals"></tbody>
+          </table>
+        </div>
+        <p id="model"></p>
+      </article>
+    </div>
+    <p class="note">Cada lectura representa el caudal medio de la hora siguiente. Balance simplificado sin pérdidas ni propagación. Solo para aprendizaje con datos sintéticos.</p>
+  </section>
+  <section class="panel" id="study">
+    <div class="eyebrow">24 dominios · 5 certificaciones</div>
+    <h2>Explora decisiones de arquitectura</h2>
+    <form id="search">
+      <input type="search" id="question" aria-label="Buscar en los casos" placeholder="¿Cuándo conviene MWAA Small o Serverless?" maxlength="300" required>
+      <select id="exam" aria-label="Filtrar por certificación">
+        <option value="">Todos los exámenes</option>
+        <option value="SAP-C03">Arquitectura · SAP-C03</option>
+        <option value="DOP-C02">DevOps · DOP-C02</option>
+        <option value="AIP-C01">GenAI · AIP-C01</option>
+        <option value="DEA-C01">Datos · DEA-C01</option>
+        <option value="MLA-C02">ML · MLA-C02</option>
+      </select>
+      <button>Buscar casos</button>
+    </form>
+    <div class="suggestions">
+      <button>MWAA Small o Serverless</button><button>Kafka</button><button>VPN o Direct Connect</button>
+      <button>Guardrails</button><button>CodeDeploy canary</button><button>Batch Transform</button>
+    </div>
+    <div id="results" aria-live="polite"></div>
+  </section>
+  <footer>HydroSim Cloud · Resultados educativos sin validez para ingeniería. Los archivos y escenarios se guardan en este equipo.</footer>
+</main>
+</body>
+</html>

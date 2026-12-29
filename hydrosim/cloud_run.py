@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import time
 from contextlib import closing
@@ -50,7 +51,7 @@ def _workflow(client, s3, target, args, batch_id):
     if (workflow["WorkflowStatus"] != "READY" or workflow["WorkflowVersion"] != args.workflow_version
             or workflow.get("Code") or workflow.get("Environment", {}).get("Variables")
             or workflow.get("ScheduleConfiguration", {}).get("CronExpression")
-            or location["Bucket"] != args.bucket or not location.get("VersionId")
+            or location["Bucket"] != args.bucket or location.get("VersionId") in (None, "", "null")
             or not location["ObjectKey"].startswith("labs/serverless/")):
         raise ValueError("Se requiere el flujo manual de laboratorio con YAML versionado.")
     yaml = _download(s3, target, location["ObjectKey"], VersionId=location["VersionId"])
@@ -59,7 +60,8 @@ def _workflow(client, s3, target, args, batch_id):
     if service.list_workflow_runs(WorkflowArn=args.workflow_arn, MaxResults=1)["WorkflowRuns"]:
         raise ValueError("El flujo ya tuvo una ejecución. Revisa su historial antes de repetir.")
     names = _items(client("mwaa").list_environments, "Environments")
-    if args.small_name in names:
+    project = args.job_name.removesuffix("-telemetry-dev")
+    if any(name == args.small_name or name.startswith(f"{project}-small-") for name in names):
         raise ValueError("El entorno Small aún existe.")
     return service
 
@@ -104,7 +106,7 @@ def _execute(client, args, data, batch_id, previous, receipt):
 
     # Keep the correlation ID even if AWS accepted the start but the response was lost.
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with receipt.open("x", encoding="utf-8") as log:
+    with open(receipt, "x", encoding="utf-8", opener=_private_file) as log:
         print(json.dumps({"request_id": args.request_id, "batch_id": batch_id,
                           "route": args.route, "job": args.job_name}), file=log, flush=True)
         if workflow:
@@ -140,9 +142,13 @@ def _execute(client, args, data, batch_id, previous, receipt):
         raise ValueError("Glue no confirmó el intento y lote previstos.")
     raw = _download(s3, target, f"analytics/reports/{batch_id}.json")
     result = compare(data, json.loads(raw), expected_run_id=args.request_id, previous=previous)
-    with args.output.open("xb") as output:
+    with open(args.output, "xb", opener=_private_file) as output:
         output.write(raw)
     return {**result, "glue_run_id": completed["Id"], "remote_id": remote_id}
+
+
+def _private_file(path, flags):
+    return os.open(path, flags, 0o600)
 
 
 def _dispatch(args, data, batch_id, previous, receipt):
@@ -167,6 +173,7 @@ def _dispatch(args, data, batch_id, previous, receipt):
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     if not (re.fullmatch("[0-9]{12}", args.expected_owner)
+            and re.fullmatch("[a-z]{2}-[a-z]+-[0-9]+", args.region)
             and re.fullmatch("[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", args.bucket)
             and re.fullmatch("[a-zA-Z0-9-]{1,128}", args.job_name)
             and 1 <= args.timeout <= 1800):
@@ -181,7 +188,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     previous = None
     if args.route == "serverless":
         prefix = f"arn:aws:airflow-serverless:{args.region}:{args.expected_owner}:workflow/"
-        if not (args.workflow_arn.startswith(prefix)
+        if not (re.fullmatch(re.escape(prefix) + r"[a-zA-Z0-9][a-zA-Z0-9._-]*-[a-zA-Z0-9]{10}", args.workflow_arn)
                 and re.fullmatch("[a-z0-9]{32}", args.workflow_version)
                 and re.fullmatch("[0-9a-f]{32}", args.request_id)
                 and re.fullmatch("[a-zA-Z0-9-]+-small-[a-zA-Z0-9-]+", args.small_name)):

@@ -6,14 +6,17 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-aws = ["boto3>=1.36,<2"]
+aws = ["boto3>=1.43,<2"]
 kafka = ["kafka-python>=3.0.11,<4"]
+onprem = ["psycopg[binary]>=3.2,<4"]
 
 [tool.setuptools]
-packages = ["hydrosim"]
+packages = ["hydrosim", "workflows", "docs.casos"]
 
 [tool.setuptools.package-data]
-hydrosim = ["report.html"]
+hydrosim = ["*.html", "*.js", "*.css"]
+workflows = ["hydrosim.yaml.tmpl"]
+"docs.casos" = ["*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

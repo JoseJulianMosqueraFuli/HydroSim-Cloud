@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from uuid import uuid4
 
-from hydrosim.analytics import Batch, jsonl, read_input, synthetic, transform
+from hydrosim.analytics import Batch, hourly_series, jsonl, read_input, synthetic, transform
 from hydrosim.engine import run_engine
 from hydrosim.forecast import evaluate
 from hydrosim.insights import TASKS, generate_insight
@@ -55,7 +55,19 @@ def _scenario(batch: Batch) -> dict:
     })
 
 
-def _dashboard(batch: Batch, insight: dict, experiment: dict) -> str:
+def reservoir_scenario(run_id: str, series: dict, *, capacity: float, initial: float,
+                       release: float) -> dict:
+    return normalize_scenario({
+        "engine": "reservoir",
+        "name": f"lab-{run_id}-{series['day']}-{series['station_id']}"[:120],
+        "parameters": {
+            "capacity_m3": capacity, "initial_m3": initial, "release_cms": release,
+            "inflow_cms": series["inflow_cms"],
+        },
+    })
+
+
+def dashboard(batch: Batch, insight: dict, experiment: dict) -> str:
     # Keep the interactive report small. Full results are in gold.jsonl and ml.json.
     payload = {
         "batch": batch.batch_id,
@@ -97,19 +109,25 @@ def run(data: bytes, root: Path, *, task: str = "summary", model_id: str | None 
             scenario = _scenario(batch)
             _write_json(staged / "scenario.json", scenario)
             _write_json(staged / "result.json", run_engine(scenario["engine"], scenario["parameters"]))
+        latest = max(hourly_series(batch), key=lambda series: series["day"], default=None)
+        if latest:
+            case = reservoir_scenario(run_id, latest, capacity=600_000, initial=240_000, release=24)
+            _write_json(staged / "reservoir.json", case)
+            _write_json(staged / "balance.json", run_engine(case["engine"], case["parameters"]))
         insight = generate_insight(batch.gold, batch.quality, task=task,
                                    model_id=model_id, region=region)
         _write_json(staged / "insights.json", insight)
-        (staged / "index.html").write_text(_dashboard(batch, insight, experiment), encoding="utf-8")
+        (staged / "index.html").write_text(dashboard(batch, insight, experiment), encoding="utf-8")
         staged.rename(output)
     return {
-        **report, "raw": str(raw), "output": str(output),
+        **report, "run_id": run_id, "raw": str(raw), "output": str(output),
         "dashboard": str(output / "index.html"), "transform_ms": elapsed_ms,
+        "reservoir": str(output / "reservoir.json") if latest else None,
         "provider": insight["provider"], "summary": insight["text"],
     }
 
 
-def _check_report(expected: dict, report: dict) -> None:
+def check_report(expected: dict, report: dict) -> None:
     if not isinstance(report, dict):
         raise ValueError("Se esperaba un objeto JSON con el informe de Spark.")
     differences = [
@@ -124,14 +142,14 @@ def compare(data: bytes, report: dict, *, expected_run_id: str | None = None,
             previous: dict | None = None) -> dict:
     """Compare both Airflow phases to the same source, rejecting reused reports."""
     expected = transform(data).report()
-    _check_report(expected, report)
+    check_report(expected, report)
     result = {**expected, "matched": True}
     if expected_run_id is not None:
         if not expected_run_id.strip() or report.get("run_id") != expected_run_id:
             raise ValueError("El informe no corresponde al intento esperado.")
         result["run_id"] = expected_run_id
     if previous is not None:
-        _check_report(expected, previous)
+        check_report(expected, previous)
         ids = [previous.get("run_id"), report.get("run_id")]
         if any(not isinstance(i, str) or not i.strip() for i in ids) or ids[0] == ids[1]:
             raise ValueError("Se necesitan dos intentos distintos e identificables.")

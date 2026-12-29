@@ -18,7 +18,7 @@ al algo amazon ante aws cada caso como con contra cual cuales cuando de del desd
 el ella en entre es esa ese esta este frente ha hay hydrosim la las lo los mas me mi mis
 no para pero por que se si sin sobre son su sus un una unos unas yo quiero saber usaria
 debo puede puedo necesita usar uso conviene elegir diferencia mejor deberia vs tiene
-ventajas cambiar hacer reducir comparar ventajas diferencias
+ventajas cambiar hacer reducir comparar diferencias
 """.split())
 _ALIAS = {
     "recuperar": "recuperacion", "restaurar": "recuperacion", "migrar": "migracion",
@@ -73,7 +73,8 @@ def _index() -> tuple[list, Counter]:
 
 def search(question: str, *, limit: int = 3, exam: str | None = None) -> list[dict]:
     """Rank at most one excerpt per domain. Scores are relative, not probabilities."""
-    if not isinstance(question, str) or not 1 <= len(question) <= 300 or not question.strip() or not question.isprintable():
+    if (not isinstance(question, str) or len(question) > 300 or not question.strip()
+            or not question.isprintable()):
         raise ValueError("Escribe una pregunta de 1 a 300 caracteres en una sola línea.")
     if type(limit) is not int or not 1 <= limit <= 5:
         raise ValueError("El límite de resultados debe ser de 1 a 5.")
@@ -147,7 +148,10 @@ def advise(question: str, *, limit: int = 3, exam: str | None = None,
     # Send only terms that also occur in these curated excerpts, never the raw question.
     excerpts = {i: h["excerpt"] for i, h in enumerate(hits, 1)}
     topics = set(_tokens(question)).intersection(_tokens(" ".join(excerpts.values())))
+    if not topics:
+        return {**result, "message": "Coincidencias solo en títulos. Consulta el material original."}
     response = _converse(model_id, region, {"temas": sorted(topics), "fragmentos": excerpts})
+    result.update(provider="bedrock", model_id=model_id, region=region)
     try:
         if response["stopReason"] != "end_turn":
             raise ValueError
@@ -158,7 +162,8 @@ def advise(question: str, *, limit: int = 3, exam: str | None = None,
         if draft == {}:
             return {**result, "message": "El modelo se abstuvo. Revisa los fragmentos."}
         answer, citations = draft["answer"], draft["citations"]
-        if not isinstance(answer, str) or not answer.isprintable() or not 1 <= len(answer.strip()) <= 500:
+        if (not isinstance(answer, str) or not answer.isprintable()
+                or not answer.strip() or len(answer) > 500):
             raise ValueError
         if not isinstance(citations, list) or not 1 <= len(citations) <= 3:
             raise ValueError
@@ -169,8 +174,7 @@ def advise(question: str, *, limit: int = 3, exam: str | None = None,
                 raise ValueError
             hit = hits[key - 1]
             verified.append({"source": hit["source"], "line": hit["line"], "quote": quote})
-        return {**result, "provider": "bedrock", "model_id": model_id, "region": region,
-                "draft": answer, "citations": verified, "requires_review": True}
+        return {**result, "draft": answer, "citations": verified, "requires_review": True}
     except (KeyError, TypeError, ValueError, RecursionError):
         raise ValueError("Respuesta sin citas verificables. Consulta la búsqueda local.") from None
 

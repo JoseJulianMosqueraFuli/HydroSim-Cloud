@@ -14,6 +14,7 @@ from hydrosim.telemetry import parse_event
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 50_000
+HOURS = [f"{hour:02}:00:00Z" for hour in range(24)]
 
 
 def jsonl(rows: list[dict]) -> bytes:
@@ -136,3 +137,21 @@ def transform(data: bytes) -> Batch:
         "reasons": dict(Counter(row["reason"] for row in quarantine)),
     }
     return Batch(hashlib.sha256(data).hexdigest(), silver, _aggregate(silver), quarantine, quality)
+
+
+def hourly_series(batch: Batch) -> list[dict]:
+    """Reject incomplete days, duplicate hours and subhourly samples. Never interpolate."""
+    groups = defaultdict(list)
+    for event in batch.silver:
+        timestamp = event["observed_at"]
+        key = event["station_id"], event["reach"], timestamp[:10]
+        groups[key].append((timestamp[11:], event["flow_rate_cms"]))
+    series = []
+    for (station, reach, day), points in sorted(groups.items()):
+        points.sort()
+        if [time for time, _ in points] == HOURS:
+            series.append({
+                "station_id": station, "reach": reach, "day": day,
+                "inflow_cms": [flow for _, flow in points],
+            })
+    return series

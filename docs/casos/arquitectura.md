@@ -26,13 +26,13 @@ Consulta las [opciones híbridas de VPC](https://docs.aws.amazon.com/whitepapers
 
 ## 3. Optimización de costos · 15 % · Tareas 3.1 a 3.4
 
-**Caso.** El equipo dispone de 20 USD para una sesión de 24 horas. Propone dejar MWAA Small y MSK Serverless activos todo el día y ejecutar Glue durante 15 minutos.
+**Caso.** Quieres dominar Airflow, pero el laboratorio solo procesa un lote cada varios días. Primero dispones de cuatro horas para observar el entorno Small. ¿Lo dejarías activo hasta el siguiente ensayo o pasarías a una ejecución bajo demanda? ¿Qué debe permanecer idéntico para que la comparación sea justa?
 
-**Elegiría desacoplar las prácticas.** Con las [tarifas ilustrativas y exclusiones](../laboratorio.md), ambos servicios durante 24 horas más un job suman unos 30,02 USD antes de añadir red y almacenamiento. Para este lote bastan el cálculo local y una ejecución directa de Glue. Kafka puede ejecutarse localmente. Reserva la prueba de MWAA para validar dependencias y fallos del orquestador. Evita asumir que los servicios con capacidad automática cuestan cero cuando no llegan eventos.
+**Elegiría probar Small, retirarlo y después evaluar MWAA Serverless.** El DAG de Python muestra las dependencias y la verificación en Airflow. Tras guardar el informe y confirmar la retirada, un flujo YAML inicia el mismo job de Glue sobre los mismos bytes. En Serverless la verificación se realiza fuera del flujo. Hay que medir también ese trabajo. Con las [tarifas y supuestos del ejercicio](../laboratorio.md), la primera fase cuesta unos 2,18 USD y la segunda 0,24 USD antes de red y almacenamiento. Conservar el entorno entre jornadas implica pagar tiempo ocioso.
 
-**Qué cambia la decisión.** Con un entorno de Airflow compartido ya operativo, calcula el costo marginal del DAG y el costo asignado de la plataforma por separado. Con varias aplicaciones consumidoras y una ventana de repetición obligatoria, valora MSK comparando retraso, disponibilidad y operación. Si la organización solo consulta algunos días, compara lectura selectiva de Parquet con mantener un almacén analítico para consultas simultáneas repetidas.
+**Qué cambia la decisión.** Si necesitas operadores, código Python o conectividad que no puedas reproducir en la modalidad gestionada por tarea, valora el costo de adaptar esas dependencias antes de migrar. Si compartes un entorno existente entre muchos DAG, calcula el costo marginal y el costo asignado por carga. Si solo necesitas un job manual, Glue directo evita las dos capas de orquestación.
 
-**Prueba.** En Presupuesto cambia 24 por 4 horas manteniendo las mismas particiones y el mismo trabajo. Verifica qué componente permanece constante. Define una etiqueta `Cycle` y registra también gastos sin etiqueta. Las alertas [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) pueden llegar tarde.
+**Prueba.** En Presupuesto cambia las horas de Small de 4 a 24 sin tocar la duración de la tarea. Explica por qué cambia solo la primera fase. Reduce la tarea de 60 a 10 segundos y verifica el mínimo de facturación. Sigue el [ensayo de migración](../airflow.md). Una alerta de [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) puede llegar después de la jornada.
 
 ## 4. Resiliencia, migración y continuidad · 15 % · Tareas 4.1 a 4.3
 

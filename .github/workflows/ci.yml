@@ -24,6 +24,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
       - run: docker compose -f compose.kafka.yaml config --quiet
+      - name: Verify snapshot, incremental export and replay with PostgreSQL
+        if: matrix.python == '3.11'
+        run: |
+          python -m pip install '.[onprem]'
+          export HYDROSIM_PG_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+          trap 'docker compose -f compose.onprem.yaml down --volumes' EXIT
+          docker compose -f compose.onprem.yaml up -d --wait
+          HYDROSIM_TEST_POSTGRES=1 python -m unittest discover -s tests -p test_onprem.py -v
 
   terraform:
     runs-on: ubuntu-24.04

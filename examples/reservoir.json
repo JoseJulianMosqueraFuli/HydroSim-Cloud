@@ -1,0 +1,10 @@
+{
+  "name": "balance-de-cuatro-horas",
+  "engine": "reservoir",
+  "parameters": {
+    "capacity_m3": 10000,
+    "initial_m3": 5000,
+    "release_cms": 2,
+    "inflow_cms": [1.5, 5.25, 0.5, 0]
+  }
+}

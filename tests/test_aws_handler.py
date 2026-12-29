@@ -94,6 +94,30 @@ class AwsHandlerTests(unittest.TestCase):
         self.table.put_item.assert_not_called()
         self.stepfunctions.start_execution.assert_not_called()
 
+    def test_reservoir_request_survives_lambda_and_table_serialization(self) -> None:
+        scenario = {
+            "name": "ejemplo", "engine": "reservoir",
+            "parameters": {"capacity_m3": 150, "initial_m3": 75,
+                           "inflow_cms": [0.25, 0], "release_cms": 0.05},
+        }
+        event = {
+            "rawPath": "/scenarios", "requestContext": {"http": {"method": "POST"}},
+            "body": json.dumps(scenario),
+        }
+        with patch.dict("os.environ", {"WORKFLOW_ARN": "arn:workflow"}):
+            response = aws_handler.api_handler(event, None)
+        self.assertEqual(response["statusCode"], 202)
+        record = self.table.put_item.call_args.kwargs["Item"]
+        self.table.get_item.return_value = {"Item": record}
+        execution = self.stepfunctions.start_execution.call_args.kwargs
+        worker = aws_handler.worker_handler(json.loads(execution["input"]), None)
+        self.assertEqual(worker["status"], "SUCCEEDED")
+        values = self.table.update_item.call_args.kwargs["ExpressionAttributeValues"]
+        result = json.loads(values[":result"])
+        self.assertEqual(result["spill_m3"], 645)
+        self.assertEqual(result["shortfall_m3"], 30)
+        self.assertEqual(result["residual_m3"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
