@@ -71,6 +71,15 @@ terraform -chdir=infra/environments/mwaa-lab validate
 terraform -chdir=infra/environments/mwaa-lab test
 ```
 
+Al actualizar proveedores, regenera las sumas de verificación para el runner de GitHub Actions y para macOS con Apple Silicon. Ejecuta desde la raíz y revisa los cambios en los tres archivos `.terraform.lock.hcl` antes del commit. En CI se mantiene `-lockfile=readonly`.
+
+```sh
+for root in infra/bootstrap infra/environments/dev infra/environments/mwaa-lab
+do
+  terraform -chdir="$root" providers lock -platform=linux_amd64 -platform=darwin_arm64
+done
+```
+
 ## Seguridad y operacion
 
 - No guardes `terraform.tfvars`, credenciales, estado ni planes con datos sensibles en Git.
