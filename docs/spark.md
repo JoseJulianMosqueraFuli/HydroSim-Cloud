@@ -29,7 +29,8 @@ python3 -m unittest discover -s tests -p test_spark.py -v
 python3 -m hydrosim.lab run --days 14
 ```
 
-Hay dos integraciones opcionales. Usa entornos virtuales separados y conserva la
+Hay dos integraciones que CI ejecuta en trabajos independientes. Para repetirlas
+localmente, usa entornos virtuales separados y conserva la
 raíz como directorio de trabajo. La primera utiliza Java 17 y Python 3.11. Lee y
 escribe Parquet temporal, incluye un empate de redondeo y prueba un lote sin
 eventos válidos. La segunda importa el DAG con Python 3.12 y ejecuta sus funciones
@@ -37,14 +38,13 @@ con clientes simulados.
 
 ```sh
 # Entorno Spark
-python -m pip install pyspark==3.5.6
-HYDROSIM_TEST_SPARK=1 SPARK_LOCAL_IP=127.0.0.1 PYSPARK_PYTHON="$(command -v python)" \
-  python -m unittest discover -s tests -p test_spark.py -v
+python -m pip install -r requirements/ci/spark.txt
+SPARK_LOCAL_IP=127.0.0.1 PYSPARK_PYTHON="$(command -v python)" PYTHONPATH="$PWD" \
+  python -m scripts.integration spark
 
 # Entorno Airflow, separado de Spark y de la API
-python -m pip install apache-airflow==3.2.1 boto3 \
-  --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.2.1/constraints-3.12.txt
-HYDROSIM_TEST_AIRFLOW=1 python -m unittest discover -s tests -p test_spark_airflow.py -v
+python -m pip install -r requirements/ci/airflow.txt
+DO_NOT_TRACK=1 AWS_EC2_METADATA_DISABLED=true python -m scripts.integration airflow
 ```
 
 ## Flujo y publicación

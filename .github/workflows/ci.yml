@@ -23,7 +23,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
-      - run: docker compose -f compose.kafka.yaml config --quiet
       - name: Verify snapshot, incremental export and replay with PostgreSQL
         if: matrix.python == '3.11'
         run: |
@@ -32,6 +31,65 @@ jobs:
           trap 'docker compose -f compose.onprem.yaml down --volumes' EXIT
           docker compose -f compose.onprem.yaml up -d --wait
           HYDROSIM_TEST_POSTGRES=1 python -m unittest discover -s tests -p test_onprem.py -v
+
+  integration:
+    name: integration (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: kafka
+            python: "3.11"
+          - suite: spark
+            python: "3.11"
+          - suite: airflow
+            python: "3.12"
+          - suite: serverless
+            python: "3.12"
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/ci/${{ matrix.suite }}.txt
+      - name: Install integration dependencies
+        run: python -m pip install -r "requirements/ci/${{ matrix.suite }}.txt"
+      - name: Start Kafka and create the single-partition telemetry topic
+        if: matrix.suite == 'kafka'
+        id: broker
+        run: |
+          docker compose -f compose.kafka.yaml config --quiet
+          docker compose -f compose.kafka.yaml up -d --wait --wait-timeout 120
+          docker compose -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server localhost:9092 --create --if-not-exists \
+            --topic hydrosim.telemetry.v1 --partitions 1 --replication-factor 1
+      - name: Configure Java 17 and local PySpark workers
+        if: matrix.suite == 'spark'
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?}" >> "$GITHUB_ENV"
+          echo "PYSPARK_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+          echo "SPARK_LOCAL_IP=127.0.0.1" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Run required ${{ matrix.suite }} integration tests
+        env:
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow
+        run: python -m scripts.integration "${{ matrix.suite }}"
+      - name: Show Kafka diagnostics
+        if: failure() && matrix.suite == 'kafka' && steps.broker.outcome != 'skipped'
+        run: docker compose -f compose.kafka.yaml logs --no-color --tail 120 kafka
+      - name: Remove broker and temporary volumes
+        if: always() && matrix.suite == 'kafka' && steps.broker.outcome != 'skipped'
+        run: docker compose -f compose.kafka.yaml down --volumes --remove-orphans
 
   terraform:
     runs-on: ubuntu-24.04

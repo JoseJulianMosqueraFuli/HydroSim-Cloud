@@ -31,10 +31,14 @@ Repite `consume` sin volver a publicar. Comprueba que `batch_id` coincide en el 
 
 Prueba local sin servidor con `python -m unittest discover -s tests -p 'test_kafka*.py' -v`. Simula pérdida de confirmación, entregas intercaladas, recepción incompleta y corrupción de datos.
 
-Si mantienes el broker en marcha, añade la prueba de integración real. Publica una muestra sintética, la recupera dos veces y compara sus resultados con la ruta directa. En una terminal POSIX ejecuta
+Con el broker en marcha, reproduce la integración de CI. Publica una muestra sintética, la recupera dos veces y compara sus resultados con la ruta directa. Desde la raíz y en una terminal POSIX ejecuta
 
 ```sh
-HYDROSIM_TEST_KAFKA=1 python -m unittest discover -s tests -p 'test_kafka*.py' -v
+python -m pip install -r requirements/ci/kafka.txt
+docker compose -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --if-not-exists \
+  --topic hydrosim.telemetry.v1 --partitions 1 --replication-factor 1
+python -m scripts.integration kafka
 ```
 
 ## Paso propuesto a Amazon MSK

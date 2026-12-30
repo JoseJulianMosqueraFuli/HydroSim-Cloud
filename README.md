@@ -75,7 +75,16 @@ curl http://127.0.0.1:8080/scenarios/ID
 python3 -m unittest discover -s tests -v
 ```
 
-La suite base funciona sin cuenta ni paquetes externos. Las integraciones de [Spark y Airflow](docs/spark.md), [Kafka](docs/kafka.md) y [DAG Factory para MWAA Serverless](docs/mwaa-serverless.md) se activan por separado. Para las integraciones de pago instala el extra `python3 -m pip install '.[aws]'` en un entorno virtual y revisa cuenta, región, permisos y gasto antes de utilizarlas.
+La suite base funciona sin cuenta ni paquetes externos. En cada pull request y push a `main`, [GitHub Actions](.github/workflows/ci.yml) ejecuta también las pruebas de PostgreSQL, los planes simulados de Terraform y cuatro integraciones aisladas. Las pruebas opcionales de la suite base son obligatorias en su trabajo de integración correspondiente. El [ejecutor](scripts/integration.py) falla si la selección está vacía o si alguna prueba se omite.
+
+| Trabajo | Entorno | Qué verifica |
+| --- | --- | --- |
+| [Kafka](docs/kafka.md) | Python 3.11 y un broker efímero con Docker Compose | Publicación y dos lecturas del mismo lote. Compara los bytes y el informe con la ruta directa. |
+| [Spark](docs/spark.md) | Python 3.11 y Java 17 | Escritura y lectura de Parquet con PySpark local. Contrasta los registros, la cuarentena y los agregados con Python. |
+| [Airflow](docs/spark.md) | Python 3.12 y Airflow 3.2.1 | Carga del DAG, control de destino, espera y verificación del informe con clientes S3 y Glue simulados. |
+| [Serverless](docs/mwaa-serverless.md) | Python 3.12 y Airflow 3.0.6 | Carga del YAML con DAG Factory e invocación del operador de Glue con un cliente simulado. |
+
+Cada guía muestra cómo reproducir el trabajo localmente. Las dos variantes de Airflow usan dependencias separadas. La CI funciona sin credenciales de AWS y sin aprovisionar MWAA. Para las integraciones de pago instala el extra `python3 -m pip install '.[aws]'` en un entorno virtual y revisa cuenta, región, permisos y gasto antes de utilizarlas.
 
 El [prototipo en Terraform](infra/README.md) declara API Gateway HTTP con IAM, Lambda, Step Functions, DynamoDB y S3. Glue y las alertas de presupuesto se habilitan por separado. No hay despliegue automático. Trabajamos con un objetivo de **200 USD al mes** y 10 a 20 USD por práctica de un día. El gasto depende del uso y de lo que siga aprovisionado al terminar.
 

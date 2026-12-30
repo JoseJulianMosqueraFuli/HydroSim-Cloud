@@ -22,15 +22,14 @@ python3 -m workflows.serverless --job-name hydrosim-cloud-telemetry-dev \
 ```
 
 Para verificar que el YAML instancia el operador y usa el job existente, hay
-una prueba opcional con un cliente Glue simulado. Usa un entorno virtual
+una prueba de integración en CI con un cliente Glue simulado. Usa un entorno virtual
 independiente de Python 3.12 con las [versiones publicadas para el worker](https://docs.aws.amazon.com/mwaa/latest/mwaa-serverless-userguide/custom-code-operators.html).
 Esta prueba verifica DAG Factory y el proveedor Amazon. La validación del
 servicio, IAM y la ejecución en AWS requieren una cuenta autorizada.
 
 ```sh
-python -m pip install apache-airflow==3.0.6 apache-airflow-providers-amazon==9.38.0 dag-factory==1.0.0
-DO_NOT_TRACK=1 AWS_EC2_METADATA_DISABLED=true HYDROSIM_TEST_SERVERLESS=1 \
-  python -m unittest discover -s tests -p test_serverless.py -v
+python -m pip install -r requirements/ci/serverless.txt
+DO_NOT_TRACK=1 AWS_EC2_METADATA_DISABLED=true python -m scripts.integration serverless
 ```
 
 El YAML declara `schedule: null`, cero reintentos de Airflow y un
