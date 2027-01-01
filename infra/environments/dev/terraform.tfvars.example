@@ -1,6 +1,10 @@
 aws_region = "us-east-1"
 tags       = { Cycle = "lab-01" }
 
+# Set false only after draining the lab and reviewing a teardown plan.
+# Also disables Glue. Re-enabling the API creates a new endpoint.
+runtime_enabled = true
+
 # Optional. Keep disabled until reviewing the plan and the budget scope.
 enable_analytics_glue = false
 monthly_budget_usd    = 200

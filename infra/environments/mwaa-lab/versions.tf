@@ -8,8 +8,10 @@ terraform {
     }
   }
 
-  # Keep local state separate from the protected dev resources.
-  backend "local" {
-    path = "mwaa-lab.tfstate"
+  # Supply the bootstrap bucket and region at init, keeping the dev key separate.
+  backend "s3" {
+    key          = "hydrosim-cloud/mwaa-lab/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
   }
 }

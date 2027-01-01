@@ -1,0 +1,121 @@
+name: Terraform con OIDC
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      operation:
+        type: string
+        required: true
+      enable_glue:
+        type: boolean
+        required: true
+      window_id:
+        type: string
+      confirmation:
+        type: string
+    secrets:
+      AWS_ACCOUNT_ID:
+        required: true
+      BUDGET_EMAIL:
+        required: false
+      MWAA_SUBNET_IDS:
+        required: false
+      MWAA_SECURITY_GROUP_ID:
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+  id-token: write
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  AWS_EC2_METADATA_DISABLED: "true"
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+  TARGET: ${{ inputs.target }}
+  OPERATION: ${{ inputs.operation }}
+  ENABLE_GLUE: ${{ inputs.enable_glue }}
+  WINDOW_ID: ${{ inputs.window_id }}
+  CONFIRMATION: ${{ inputs.confirmation }}
+  MWAA_SUBNET_IDS: ${{ inputs.target == 'mwaa-lab' && secrets.MWAA_SUBNET_IDS || '' }}
+  MWAA_SECURITY_GROUP_ID: ${{ inputs.target == 'mwaa-lab' && secrets.MWAA_SECURITY_GROUP_ID || '' }}
+  DEV_TAGS: ${{ vars.DEV_TAGS }}
+  BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD }}
+  BUDGET_EMAIL: ${{ inputs.target == 'dev' && secrets.BUDGET_EMAIL || '' }}
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'JoseJulianMosqueraFuli/HydroSim-Cloud/.github/workflows/deploy.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      fingerprint: ${{ steps.review.outputs.fingerprint }}
+      changed: ${{ steps.review.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validar solicitud, protecciones y CI de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m scripts.deployment check
+          python3 -m scripts.deployment_gate plan
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: Sesión OIDC para revisar
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/hydrosim-cloud-gh-${{ inputs.target }}-plan
+          role-session-name: hydrosim-plan-${{ github.run_id }}
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - id: review
+        name: Preparar resumen para aprobación
+        run: python3 -m scripts.deployment plan
+
+  deploy:
+    needs: plan
+    if: inputs.operation != 'plan' && needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    environment:
+      name: aws-${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verificar aprobación, protecciones y vigencia del commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.deployment_gate deploy
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: Sesión OIDC del ambiente aprobado
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/hydrosim-cloud-gh-${{ inputs.target }}-deploy
+          role-session-name: hydrosim-deploy-${{ github.run_id }}
+          role-duration-seconds: 7200
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: Comparar y aplicar el plan verificado
+        env:
+          APPROVED_FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+        run: python3 -m scripts.deployment deploy

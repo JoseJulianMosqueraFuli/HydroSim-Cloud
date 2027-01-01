@@ -38,7 +38,7 @@ La [guía del laboratorio](docs/laboratorio.md) reúne el contrato de datos, las
 | --- | --- | --- |
 | Conectividad y migración | [Arquitectura](docs/casos/arquitectura.md), [PostgreSQL](docs/onprem.md) y [transferencia a S3](docs/spark.md) | Extracción completa e incremental, cliente de API con IAM, envío HTTPS explícito e integridad. VPN y Direct Connect son variantes de diseño. |
 | Ingeniería de datos | [Casos de datos](docs/casos/datos.md), [Spark](docs/spark.md), [Glue y MWAA Serverless](docs/cloud-run.md) y [Kafka](docs/kafka.md) | SQL local, job PySpark reutilizable, ejecución opcional y conciliación. EMR Serverless requiere una aplicación existente. |
-| Automatización y operación | [Casos de DevOps](docs/casos/devops.md), [Terraform](infra/README.md) y [DAG de Airflow](dags/hydrosim_glue.py) | CI sin despliegue y validación del job en un entorno de Airflow compatible. |
+| Automatización y operación | [Casos de DevOps](docs/casos/devops.md), [Terraform](infra/README.md) y [GitHub Actions con OIDC](docs/despliegue.md) | CI de integraciones, plan de infraestructura y aprobación manual de altas y retiradas. |
 | Aprendizaje automático | [Casos de ML](docs/casos/ml.md) | Regresión frente a persistencia, separación temporal, error por estación y cambios de distribución. |
 | IA generativa | [Casos de GenAI](docs/casos/genai.md), [buscador](hydrosim/advisor.py) y [evaluación de Bedrock](docs/ia.md) | Solo `--model-id` solicita inferencia. El informe usa métricas agregadas y el buscador usa términos y extractos de los casos. |
 
@@ -86,6 +86,10 @@ La suite base funciona sin cuenta ni paquetes externos. En cada pull request y p
 
 Cada guía muestra cómo reproducir el trabajo localmente. Las dos variantes de Airflow usan dependencias separadas. La CI funciona sin credenciales de AWS y sin aprovisionar MWAA. Para las integraciones de pago instala el extra `python3 -m pip install '.[aws]'` en un entorno virtual y revisa cuenta, región, permisos y gasto antes de utilizarlas.
 
-El [prototipo en Terraform](infra/README.md) declara API Gateway HTTP con IAM, Lambda, Step Functions, DynamoDB y S3. Glue y las alertas de presupuesto se habilitan por separado. No hay despliegue automático. Trabajamos con un objetivo de **200 USD al mes** y 10 a 20 USD por práctica de un día. El gasto depende del uso y de lo que siga aprovisionado al terminar.
+## Despliegue manual en AWS
+
+Tras la [configuración inicial de OIDC y del estado](docs/despliegue.md), abre [AWS · Terraform](https://github.com/JoseJulianMosqueraFuli/HydroSim-Cloud/actions/workflows/deploy.yml) en `main` y empieza por `plan`. Para `apply` y `destroy` con cambios, revisa el resumen y aprueba el ambiente en GitHub. Un push nunca despliega.
+
+El [entorno dev](infra/README.md) incluye API Gateway HTTP con IAM, Lambda, Step Functions, DynamoDB y S3. Glue y las alertas de presupuesto son opcionales. Retira `mwaa-lab` antes de cerrar `dev`. El cierre de `dev` conserva el bucket, la tabla y el presupuesto configurado. Trabajamos con un objetivo de **200 USD al mes** y 10 a 20 USD por práctica de un día. El gasto depende del uso y de lo que siga aprovisionado al terminar.
 
 El [plan inicial](docs/plan-inicial.md) conserva el contexto del motor hidráulico, Redshift y los futuros workers. La guía del laboratorio recoge el alcance y el presupuesto actuales.

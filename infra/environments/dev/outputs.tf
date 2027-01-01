@@ -10,7 +10,7 @@ output "artifacts_bucket_arn" {
 
 output "api_base_url" {
   description = "IAM-authenticated HTTP API endpoint for the development environment."
-  value       = aws_apigatewayv2_api.http.api_endpoint
+  value       = one(aws_apigatewayv2_api.http[*].api_endpoint)
 }
 
 output "scenarios_table_name" {
@@ -20,5 +20,5 @@ output "scenarios_table_name" {
 
 output "scenario_workflow_arn" {
   description = "Step Functions state machine started for each submitted scenario."
-  value       = aws_sfn_state_machine.scenarios.arn
+  value       = one(aws_sfn_state_machine.scenarios[*].arn)
 }

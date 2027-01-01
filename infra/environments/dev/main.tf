@@ -14,10 +14,12 @@ data "aws_caller_identity" "current" {}
 
 locals {
   artifacts_bucket_name = "${var.project_name}-artifacts-${data.aws_caller_identity.current.account_id}-${var.aws_region}"
+  runtime_count         = var.runtime_enabled ? 1 : 0
   lambda_archive_path   = "${path.module}/.terraform/hydrosim-app.zip"
 }
 
 data "archive_file" "hydrosim_app" {
+  count       = local.runtime_count
   type        = "zip"
   output_path = local.lambda_archive_path
 
@@ -144,17 +146,20 @@ resource "aws_dynamodb_table" "scenarios" {
 }
 
 resource "aws_cloudwatch_log_group" "api" {
+  count             = local.runtime_count
   name              = "/aws/lambda/${var.project_name}-api-dev"
   retention_in_days = 7
 }
 
 resource "aws_cloudwatch_log_group" "worker" {
+  count             = local.runtime_count
   name              = "/aws/lambda/${var.project_name}-worker-dev"
   retention_in_days = 7
 }
 
 resource "aws_iam_role" "api_lambda" {
-  name = "${var.project_name}-api-lambda-dev"
+  count = local.runtime_count
+  name  = "${var.project_name}-api-lambda-dev"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -169,8 +174,9 @@ resource "aws_iam_role" "api_lambda" {
 }
 
 resource "aws_iam_role_policy" "api_lambda" {
-  name = "${var.project_name}-api-access-dev"
-  role = aws_iam_role.api_lambda.id
+  count = local.runtime_count
+  name  = "${var.project_name}-api-access-dev"
+  role  = aws_iam_role.api_lambda[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -179,7 +185,7 @@ resource "aws_iam_role_policy" "api_lambda" {
         Effect = "Allow"
         Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = [
-          "${aws_cloudwatch_log_group.api.arn}:*"
+          "${aws_cloudwatch_log_group.api[0].arn}:*"
         ]
       },
       {
@@ -190,14 +196,15 @@ resource "aws_iam_role_policy" "api_lambda" {
       {
         Effect   = "Allow"
         Action   = ["states:StartExecution"]
-        Resource = aws_sfn_state_machine.scenarios.arn
+        Resource = aws_sfn_state_machine.scenarios[0].arn
       }
     ]
   })
 }
 
 resource "aws_iam_role" "worker_lambda" {
-  name = "${var.project_name}-worker-lambda-dev"
+  count = local.runtime_count
+  name  = "${var.project_name}-worker-lambda-dev"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -212,8 +219,9 @@ resource "aws_iam_role" "worker_lambda" {
 }
 
 resource "aws_iam_role_policy" "worker_lambda" {
-  name = "${var.project_name}-worker-access-dev"
-  role = aws_iam_role.worker_lambda.id
+  count = local.runtime_count
+  name  = "${var.project_name}-worker-access-dev"
+  role  = aws_iam_role.worker_lambda[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -222,7 +230,7 @@ resource "aws_iam_role_policy" "worker_lambda" {
         Effect = "Allow"
         Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = [
-          "${aws_cloudwatch_log_group.worker.arn}:*"
+          "${aws_cloudwatch_log_group.worker[0].arn}:*"
         ]
       },
       {
@@ -235,12 +243,13 @@ resource "aws_iam_role_policy" "worker_lambda" {
 }
 
 resource "aws_lambda_function" "worker" {
+  count                          = local.runtime_count
   function_name                  = "${var.project_name}-worker-dev"
-  role                           = aws_iam_role.worker_lambda.arn
+  role                           = aws_iam_role.worker_lambda[0].arn
   runtime                        = "python3.12"
   handler                        = "hydrosim.aws_handler.worker_handler"
-  filename                       = data.archive_file.hydrosim_app.output_path
-  source_code_hash               = data.archive_file.hydrosim_app.output_base64sha256
+  filename                       = data.archive_file.hydrosim_app[0].output_path
+  source_code_hash               = data.archive_file.hydrosim_app[0].output_base64sha256
   memory_size                    = 256
   timeout                        = 30
   architectures                  = ["arm64"]
@@ -259,7 +268,8 @@ resource "aws_lambda_function" "worker" {
 }
 
 resource "aws_iam_role" "step_functions" {
-  name = "${var.project_name}-step-functions-dev"
+  count = local.runtime_count
+  name  = "${var.project_name}-step-functions-dev"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -274,22 +284,24 @@ resource "aws_iam_role" "step_functions" {
 }
 
 resource "aws_iam_role_policy" "step_functions" {
-  name = "${var.project_name}-invoke-worker-dev"
-  role = aws_iam_role.step_functions.id
+  count = local.runtime_count
+  name  = "${var.project_name}-invoke-worker-dev"
+  role  = aws_iam_role.step_functions[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
       Action   = ["lambda:InvokeFunction"]
-      Resource = aws_lambda_function.worker.arn
+      Resource = aws_lambda_function.worker[0].arn
     }]
   })
 }
 
 resource "aws_sfn_state_machine" "scenarios" {
+  count    = local.runtime_count
   name     = "${var.project_name}-scenarios-dev"
-  role_arn = aws_iam_role.step_functions.arn
+  role_arn = aws_iam_role.step_functions[0].arn
   type     = "STANDARD"
 
   definition = jsonencode({
@@ -299,7 +311,7 @@ resource "aws_sfn_state_machine" "scenarios" {
         Type     = "Task"
         Resource = "arn:aws:states:::lambda:invoke"
         Parameters = {
-          FunctionName = aws_lambda_function.worker.arn
+          FunctionName = aws_lambda_function.worker[0].arn
           "Payload.$"  = "$"
         }
         OutputPath = "$.Payload"
@@ -323,12 +335,13 @@ resource "aws_sfn_state_machine" "scenarios" {
 }
 
 resource "aws_lambda_function" "api" {
+  count            = local.runtime_count
   function_name    = "${var.project_name}-api-dev"
-  role             = aws_iam_role.api_lambda.arn
+  role             = aws_iam_role.api_lambda[0].arn
   runtime          = "python3.12"
   handler          = "hydrosim.aws_handler.api_handler"
-  filename         = data.archive_file.hydrosim_app.output_path
-  source_code_hash = data.archive_file.hydrosim_app.output_base64sha256
+  filename         = data.archive_file.hydrosim_app[0].output_path
+  source_code_hash = data.archive_file.hydrosim_app[0].output_base64sha256
   memory_size      = 256
   timeout          = 15
   architectures    = ["arm64"]
@@ -336,7 +349,7 @@ resource "aws_lambda_function" "api" {
   environment {
     variables = {
       SCENARIOS_TABLE = aws_dynamodb_table.scenarios.name
-      WORKFLOW_ARN    = aws_sfn_state_machine.scenarios.arn
+      WORKFLOW_ARN    = aws_sfn_state_machine.scenarios[0].arn
     }
   }
 
@@ -347,35 +360,40 @@ resource "aws_lambda_function" "api" {
 }
 
 resource "aws_apigatewayv2_api" "http" {
+  count         = local.runtime_count
   name          = "${var.project_name}-http-api-dev"
   protocol_type = "HTTP"
 }
 
 resource "aws_apigatewayv2_integration" "api_lambda" {
-  api_id                 = aws_apigatewayv2_api.http.id
+  count                  = local.runtime_count
+  api_id                 = aws_apigatewayv2_api.http[0].id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.api.invoke_arn
+  integration_uri        = aws_lambda_function.api[0].invoke_arn
   integration_method     = "POST"
   payload_format_version = "2.0"
 }
 
 resource "aws_apigatewayv2_route" "api" {
-  api_id             = aws_apigatewayv2_api.http.id
+  count              = local.runtime_count
+  api_id             = aws_apigatewayv2_api.http[0].id
   route_key          = "ANY /{proxy+}"
-  target             = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
+  target             = "integrations/${aws_apigatewayv2_integration.api_lambda[0].id}"
   authorization_type = "AWS_IAM"
 }
 
 resource "aws_apigatewayv2_stage" "default" {
-  api_id      = aws_apigatewayv2_api.http.id
+  count       = local.runtime_count
+  api_id      = aws_apigatewayv2_api.http[0].id
   name        = "$default"
   auto_deploy = true
 }
 
 resource "aws_lambda_permission" "api_gateway" {
+  count         = local.runtime_count
   statement_id  = "AllowHttpApiInvoke"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.api.function_name
+  function_name = aws_lambda_function.api[0].function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
+  source_arn    = "${aws_apigatewayv2_api.http[0].execution_arn}/*/*"
 }

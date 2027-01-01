@@ -4,6 +4,7 @@
 *.tfstate.*
 *.tfplan
 *.tfplan.*
+plan.json
 .terraform.tfstate.lock.info
 crash.log
 crash.*.log
@@ -12,6 +13,7 @@ terraform.rc
 
 # Local variable files; keep examples versioned
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 
 # Local overrides

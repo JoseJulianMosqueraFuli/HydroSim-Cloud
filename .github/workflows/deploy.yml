@@ -1,0 +1,55 @@
+name: AWS · Terraform
+run-name: AWS · ${{ inputs.operation }} · ${{ inputs.target }} · @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Ambiente
+        required: true
+        type: choice
+        options: [dev, mwaa-lab]
+      operation:
+        description: Acción (destroy en dev conserva datos y presupuesto)
+        required: true
+        type: choice
+        default: plan
+        options: [plan, apply, destroy]
+      enable_glue:
+        description: Incluir el job de Glue (solo plan o apply de dev)
+        type: boolean
+        default: false
+      window_id:
+        description: Identificador de la ventana de MWAA Small (solo mwaa-lab)
+        type: string
+      confirmation:
+        description: Para retirar servicios escribe "destroy dev" o "destroy mwaa-lab"
+        type: string
+
+permissions: {}
+
+# Small consumes the dev bucket and Glue job. Serialize both roots.
+concurrency:
+  group: hydrosim-aws
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.repository == 'JoseJulianMosqueraFuli/HydroSim-Cloud' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    uses: ./.github/workflows/terraform-aws.yml
+    with:
+      target: ${{ inputs.target }}
+      operation: ${{ inputs.operation }}
+      enable_glue: ${{ inputs.enable_glue }}
+      window_id: ${{ inputs.window_id }}
+      confirmation: ${{ inputs.confirmation }}
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      BUDGET_EMAIL: ${{ secrets.BUDGET_EMAIL }}
+      MWAA_SUBNET_IDS: ${{ secrets.MWAA_SUBNET_IDS }}
+      MWAA_SECURITY_GROUP_ID: ${{ secrets.MWAA_SECURITY_GROUP_ID }}

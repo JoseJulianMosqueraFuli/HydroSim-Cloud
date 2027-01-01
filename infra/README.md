@@ -2,10 +2,13 @@
 
 ## Estructura
 
-- `bootstrap/`: crea el bucket versionado y cifrado que almacenara los estados de los entornos.
-- `environments/dev/`: configura el backend remoto y recursos iniciales de desarrollo.
+Para el flujo de GitHub Actions sigue la [guía de despliegue con OIDC](../docs/despliegue.md). El bootstrap se administra desde una sesión autorizada aparte.
 
-El bootstrap empieza con estado local porque el bucket remoto todavia no existe. `*.tfstate` esta excluido de Git; conserva el estado local de bootstrap de forma segura y no lo compartas. El estado del entorno `dev` usa backend S3 con cifrado y bloqueo nativo por archivo (`use_lockfile`), disponible en Terraform 1.10 o superior.
+- `bootstrap/` crea el bucket de estado versionado y cifrado y, opcionalmente, la federación OIDC y los roles de GitHub.
+- `environments/dev/` administra los recursos de desarrollo y el job opcional de Glue.
+- `environments/mwaa-lab/` administra una sola ventana temporal de MWAA Small.
+
+El bootstrap empieza con estado local porque el bucket remoto todavía no existe. Conserva ese estado protegido y fuera de Git. Los dos ambientes usan claves S3 independientes con cifrado y bloqueo nativo por archivo (`use_lockfile`). Si ya trabajabas con MWAA Small, revisa [la migración de su estado](../docs/mwaa-small.md#si-ya-administrabas-la-ventana-con-estado-local) antes de usar el flujo.
 
 La raíz separada [mwaa-lab](environments/mwaa-lab/) permite estudiar MWAA Small temporalmente sobre red existente. Está inactiva por defecto y usa su propio estado. Revisa [la secuencia de Airflow](../docs/airflow.md) antes de utilizarla. La segunda fase, MWAA Serverless, se gestiona por separado.
 
@@ -46,6 +49,7 @@ El entorno `dev` incluye API Gateway HTTP con autorización IAM, dos funciones L
 
 | Opción en terraform.tfvars | Valor inicial | Efecto al habilitar |
 | --- | --- | --- |
+| `runtime_enabled` | `true` | Con `false` retira los servicios, sus roles, logs y artefactos del job. Mantiene el bucket, sus protecciones, la tabla y el presupuesto configurado. Los bloques `moved` conservan los recursos existentes al adoptar la nueva configuración. |
 | `enable_analytics_glue` | `false` | Instala [el job de PySpark](../docs/spark.md), código, rol y logs. El job solo corre cuando se inicia. Máximo de dos workers G.1X, 15 minutos, una ejecución simultánea y cero reintentos automáticos. |
 | `budget_email` | `null` | Crea un presupuesto mensual sin filtros de proyecto. Usa la cuenta miembro de laboratorio y comprueba el ámbito de facturación. La dirección queda en el estado, aunque se marque sensible. |
 | `monthly_budget_usd` | `200` | Define el umbral del presupuesto cuando existe un destinatario. Los avisos de costo real usan 50 %, 80 % y 100 %. Hay otro de previsión al 100 %. |
@@ -53,7 +57,7 @@ El entorno `dev` incluye API Gateway HTTP con autorización IAM, dos funciones L
 
 El objetivo de la [ruta de cinco jornadas](../docs/laboratorio.md) es de 10 a 20 USD por jornada dentro del presupuesto mensual de 200 USD. [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) tiene demora. Verifica la recepción de los avisos y lleva un control de horas por separado. La alerta no detiene recursos. Si se retira el correo del plan se elimina el presupuesto opcional.
 
-Para cada jornada revisa el plan con las variables del ciclo. Al finalizar, comprueba trabajos activos, exporta los informes y revisa el plan al desactivar Glue. Conserva los datos y protecciones persistentes. El bucket de artefactos y DynamoDB tienen `prevent_destroy`. La infraestructura actual no es un entorno totalmente desechable. El código del job y los resultados pueden conservar versiones en S3.
+Para cada jornada revisa el plan con las variables del ciclo. Al finalizar, comprueba trabajos activos y exporta informes y logs antes de retirar los servicios. Para replicar el cierre de `dev` localmente prepara un plan con `-var=runtime_enabled=false`. Conserva etiquetas y configuración de presupuesto. El bucket y DynamoDB tienen `prevent_destroy`. El código del job y los resultados pueden conservar versiones en S3.
 
 ## Validación sin cuenta de AWS
 
@@ -63,6 +67,7 @@ En una copia limpia, desde la raíz del repositorio, usa los proveedores fijados
 terraform fmt -check -recursive infra
 terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly
 terraform -chdir=infra/bootstrap validate
+terraform -chdir=infra/bootstrap test
 terraform -chdir=infra/environments/dev init -backend=false -lockfile=readonly
 terraform -chdir=infra/environments/dev validate
 terraform -chdir=infra/environments/dev test

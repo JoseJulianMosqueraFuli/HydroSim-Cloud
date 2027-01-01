@@ -9,6 +9,23 @@ permissions:
   contents: read
 
 jobs:
+  deployment-protections:
+    if: github.event_name == 'push' && github.repository == 'JoseJulianMosqueraFuli/HydroSim-Cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify required reviewers and branch rules without AWS credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.deployment_gate protections
+
   python:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -114,7 +131,8 @@ jobs:
             terraform -chdir="$root" init -backend=false -lockfile=readonly
             terraform -chdir="$root" validate
           done
-      - name: Test development and isolated Airflow plans with mock providers
+      - name: Test OIDC, development and isolated Airflow plans with mock providers
         run: |
+          terraform -chdir=infra/bootstrap test
           terraform -chdir=infra/environments/dev test
           terraform -chdir=infra/environments/mwaa-lab test

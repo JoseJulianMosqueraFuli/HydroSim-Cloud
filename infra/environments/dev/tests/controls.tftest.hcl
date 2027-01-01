@@ -8,7 +8,7 @@ variables {
 run "dev_defaults" {
   command = plan
   assert {
-    condition     = length(aws_budgets_budget.account) == 0 && aws_apigatewayv2_route.api.authorization_type == "AWS_IAM"
+    condition     = length(aws_budgets_budget.account) == 0 && aws_apigatewayv2_route.api[0].authorization_type == "AWS_IAM"
     error_message = "No budget subscriber by default. Require signed requests."
   }
   assert {
@@ -16,7 +16,7 @@ run "dev_defaults" {
     error_message = "Lab artifacts should be private and versioned."
   }
   assert {
-    condition     = aws_lambda_function.worker.reserved_concurrent_executions == 1
+    condition     = aws_lambda_function.worker[0].reserved_concurrent_executions == 1
     error_message = "The worker capacity limit changed."
   }
 }

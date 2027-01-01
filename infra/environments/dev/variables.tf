@@ -3,6 +3,13 @@ variable "aws_region" {
   type        = string
 }
 
+variable "runtime_enabled" {
+  description = "Set false for approved teardown of the dev API, compute, runtime IAM and logs. Keep the bucket, scenario table and configured budget."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "project_name" {
   description = "Short project identifier used in resource names and tags."
   type        = string

@@ -5,8 +5,9 @@ variable "enable_analytics_glue" {
 }
 
 locals {
+  glue_enabled    = var.runtime_enabled && var.enable_analytics_glue
   glue_log_prefix = "/aws-glue/${var.project_name}-telemetry-dev"
-  glue_objects = var.enable_analytics_glue ? {
+  glue_objects = local.glue_enabled ? {
     "telemetry.py" = {
       path = "${path.module}/../../../jobs/telemetry.py"
       hash = filesha256("${path.module}/../../../jobs/telemetry.py")
@@ -19,7 +20,7 @@ locals {
 }
 
 data "archive_file" "telemetry" {
-  count       = var.enable_analytics_glue ? 1 : 0
+  count       = local.glue_enabled ? 1 : 0
   type        = "zip"
   output_path = "${path.module}/.terraform/hydrosim-contract.zip"
   source {
@@ -42,13 +43,13 @@ resource "aws_s3_object" "glue" {
 }
 
 resource "aws_cloudwatch_log_group" "glue" {
-  for_each          = var.enable_analytics_glue ? toset(["error", "output"]) : toset([])
+  for_each          = local.glue_enabled ? toset(["error", "output"]) : toset([])
   name              = "${local.glue_log_prefix}/${each.key}"
   retention_in_days = 7
 }
 
 resource "aws_iam_role" "glue" {
-  count = var.enable_analytics_glue ? 1 : 0
+  count = local.glue_enabled ? 1 : 0
   name  = "${var.project_name}-telemetry-glue-dev"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -61,7 +62,7 @@ resource "aws_iam_role" "glue" {
 }
 
 resource "aws_iam_role_policy" "glue" {
-  count = var.enable_analytics_glue ? 1 : 0
+  count = local.glue_enabled ? 1 : 0
   name  = "${var.project_name}-telemetry-access-dev"
   role  = aws_iam_role.glue[0].id
 
@@ -109,7 +110,7 @@ resource "aws_iam_role_policy" "glue" {
 }
 
 resource "aws_glue_job" "telemetry" {
-  count             = var.enable_analytics_glue ? 1 : 0
+  count             = local.glue_enabled ? 1 : 0
   name              = "${var.project_name}-telemetry-dev"
   role_arn          = aws_iam_role.glue[0].arn
   glue_version      = "5.1"
